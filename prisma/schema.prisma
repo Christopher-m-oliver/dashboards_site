@@ -1,0 +1,110 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum MetricValueType {
+  NUMBER
+  CURRENCY
+  PERCENTAGE
+  DURATION
+}
+
+model User {
+  id           String @id @default(cuid())
+  name         String
+  email        String @unique
+  passwordHash String
+  role         Role   @default(USER)
+
+  dashboards Dashboard[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Category {
+  id   String @id @default(cuid())
+  name String
+  slug String @unique
+
+  dashboards Dashboard[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Dashboard {
+  id          String  @id @default(cuid())
+  title       String
+  description String?
+
+  userId     String
+  categoryId String?
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  metrics Metric[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([categoryId])
+}
+
+model Metric {
+  id        String          @id @default(cuid())
+  name      String
+  unit      String?
+  valueType MetricValueType @default(NUMBER)
+
+  dashboardId String
+  dashboard   Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+
+  entries MetricEntry[]
+  goal    Goal?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([dashboardId])
+}
+
+model MetricEntry {
+  id         String   @id @default(cuid())
+  value      Decimal  @db.Decimal(18, 4)
+  recordedAt DateTime @default(now())
+  source     String   @default("manual")
+
+  metricId String
+  metric   Metric @relation(fields: [metricId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([metricId])
+  @@index([recordedAt])
+  @@index([metricId, recordedAt])
+}
+
+model Goal {
+  id          String  @id @default(cuid())
+  targetValue Decimal @db.Decimal(18, 4)
+
+  metricId String @unique
+  metric   Metric @relation(fields: [metricId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
