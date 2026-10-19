@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: dashboards-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: dashboards
+    ports:
+      - "5432:5432"
+    volumes:
+      - dashboards_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  dashboards_postgres_data:
