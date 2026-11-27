@@ -1,3 +1,7 @@
+
+import { headers } from "next/headers";
+
+import { auth } from "@/lib/auth";
 import {
   createDashboard,
   getUserDashboards,
@@ -5,7 +9,18 @@ import {
 
 export async function GET() {
   try {
-    const dashboards = await getUserDashboards();
+    const session = await auth.api.getSession({
+      headers: await headers(),
+    });
+
+    if (!session) {
+      return Response.json(
+        { error: "Unauthorized." },
+        { status: 401 },
+      );
+    }
+
+    const dashboards = await getUserDashboards(session.user.id);
 
     return Response.json({
       data: dashboards,
@@ -22,6 +37,17 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const session = await auth.api.getSession({
+      headers: await headers(),
+    });
+
+    if (!session) {
+      return Response.json(
+        { error: "Unauthorized." },
+        { status: 401 },
+      );
+    }
+
     const body: unknown = await request.json();
 
     if (
@@ -69,11 +95,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const dashboard = await createDashboard({
-      title: title.trim(),
-      description: description as string | null | undefined,
-      categoryId: categoryId as string | null | undefined,
-    });
+    const dashboard = await createDashboard(
+      {
+        title: title.trim(),
+        description: description as string | null | undefined,
+        categoryId: categoryId as string | null | undefined,
+      },
+      session.user.id,
+    );
 
     return Response.json(
       { data: dashboard },
@@ -87,20 +116,14 @@ export async function POST(request: Request) {
       );
     }
 
-    if (error instanceof Error) {
-      if (error.message === "CATEGORY_NOT_FOUND") {
-        return Response.json(
-          { error: "Category not found." },
-          { status: 404 },
-        );
-      }
-
-      if (error.message === "DEVELOPMENT_USER_NOT_FOUND") {
-        return Response.json(
-          { error: "Development user not found." },
-          { status: 404 },
-        );
-      }
+    if (
+      error instanceof Error &&
+      error.message === "CATEGORY_NOT_FOUND"
+    ) {
+      return Response.json(
+        { error: "Category not found." },
+        { status: 404 },
+      );
     }
 
     console.error("Failed to create dashboard:", error);

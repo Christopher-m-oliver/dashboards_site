@@ -1,6 +1,5 @@
-import { prisma } from "@/lib/prisma";
 
-const developmentUserEmail = "dev@dashboards.local";
+import { prisma } from "@/lib/prisma";
 
 export type CreateMetricEntryInput = {
   value: number;
@@ -17,20 +16,13 @@ export type UpdateMetricEntryInput = {
 async function getOwnedMetric(
   dashboardId: string,
   metricId: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true },
-  });
-
-  if (!user) return null;
-
   return prisma.metric.findFirst({
     where: {
       id: metricId,
       dashboardId,
-      dashboard: { userId: user.id },
+      dashboard: { userId },
     },
     select: { id: true },
   });
@@ -39,9 +31,9 @@ async function getOwnedMetric(
 export async function getMetricEntries(
   dashboardId: string,
   metricId: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const metric = await getOwnedMetric(dashboardId, metricId, email);
+  const metric = await getOwnedMetric(dashboardId, metricId, userId);
 
   if (!metric) return null;
 
@@ -55,9 +47,9 @@ export async function getMetricEntryById(
   dashboardId: string,
   metricId: string,
   entryId: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const metric = await getOwnedMetric(dashboardId, metricId, email);
+  const metric = await getOwnedMetric(dashboardId, metricId, userId);
 
   if (!metric) return null;
 
@@ -70,9 +62,9 @@ export async function createMetricEntry(
   dashboardId: string,
   metricId: string,
   input: CreateMetricEntryInput,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const metric = await getOwnedMetric(dashboardId, metricId, email);
+  const metric = await getOwnedMetric(dashboardId, metricId, userId);
 
   if (!metric) return null;
 
@@ -93,9 +85,9 @@ export async function updateMetricEntry(
   metricId: string,
   entryId: string,
   input: UpdateMetricEntryInput,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const metric = await getOwnedMetric(dashboardId, metricId, email);
+  const metric = await getOwnedMetric(dashboardId, metricId, userId);
 
   if (!metric) return null;
 
@@ -124,9 +116,9 @@ export async function deleteMetricEntry(
   dashboardId: string,
   metricId: string,
   entryId: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const metric = await getOwnedMetric(dashboardId, metricId, email);
+  const metric = await getOwnedMetric(dashboardId, metricId, userId);
 
   if (!metric) return false;
 

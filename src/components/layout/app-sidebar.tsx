@@ -1,7 +1,8 @@
+
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ChevronsUpDown, Gauge, LogOut, User } from "lucide-react";
 
 import {
@@ -26,16 +27,24 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { primaryNav, secondaryNav } from "@/components/layout/nav-config";
+import { authClient } from "@/lib/auth-client";
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebar();
 
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
-  }
-};
+    }
+  };
+
+  const handleSignOut = async () => {
+    await authClient.signOut();
+    router.replace("/login");
+    router.refresh();
+  };
 
   return (
     <Sidebar collapsible="icon">
@@ -45,10 +54,7 @@ export function AppSidebar() {
             <SidebarMenuButton
               size="lg"
               render={
-                <Link 
-                  href="/dashboard"
-                  onClick={closeMobileSidebar}
-                >
+                <Link href="/dashboard" onClick={closeMobileSidebar}>
                   <div className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
                     <Gauge className="size-4" />
                   </div>
@@ -87,7 +93,8 @@ export function AppSidebar() {
                           href={item.href}
                           onClick={closeMobileSidebar}
                         />
-                      }                    >
+                      }
+                    >
                       <item.icon />
                       <span>{item.title}</span>
                     </SidebarMenuButton>
@@ -158,7 +165,7 @@ export function AppSidebar() {
                   Account
                 </DropdownMenuItem>
 
-                <DropdownMenuItem>
+                <DropdownMenuItem onClick={handleSignOut}>
                   <LogOut className="size-4" />
                   Sign out
                 </DropdownMenuItem>

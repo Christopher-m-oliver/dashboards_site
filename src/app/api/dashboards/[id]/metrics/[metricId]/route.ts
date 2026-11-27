@@ -1,4 +1,8 @@
+
+import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+
+import { auth } from "@/lib/auth";
 import {
   deleteMetric,
   getMetricById,
@@ -25,8 +29,23 @@ export async function GET(
   context: RouteContext,
 ) {
   try {
+    const session = await auth.api.getSession({
+      headers: await headers(),
+    });
+
+    if (!session) {
+      return NextResponse.json(
+        { error: "Unauthorized." },
+        { status: 401 },
+      );
+    }
+
     const { id, metricId } = await context.params;
-    const metric = await getMetricById(id, metricId);
+    const metric = await getMetricById(
+      id,
+      metricId,
+      session.user.id,
+    );
 
     if (!metric) {
       return NextResponse.json(
@@ -51,6 +70,17 @@ export async function PATCH(
   context: RouteContext,
 ) {
   try {
+    const session = await auth.api.getSession({
+      headers: await headers(),
+    });
+
+    if (!session) {
+      return NextResponse.json(
+        { error: "Unauthorized." },
+        { status: 401 },
+      );
+    }
+
     const { id, metricId } = await context.params;
     const body: unknown = await request.json();
 
@@ -111,17 +141,22 @@ export async function PATCH(
       );
     }
 
-    const metric = await updateMetric(id, metricId, {
-      ...(input.name !== undefined && {
-        name: input.name as string,
-      }),
-      ...(input.unit !== undefined && {
-        unit: input.unit as string | null,
-      }),
-      ...(input.valueType !== undefined && {
-        valueType: input.valueType as UpdateMetricInput["valueType"],
-      }),
-    });
+    const metric = await updateMetric(
+      id,
+      metricId,
+      {
+        ...(input.name !== undefined && {
+          name: input.name as string,
+        }),
+        ...(input.unit !== undefined && {
+          unit: input.unit as string | null,
+        }),
+        ...(input.valueType !== undefined && {
+          valueType: input.valueType as UpdateMetricInput["valueType"],
+        }),
+      },
+      session.user.id,
+    );
 
     if (!metric) {
       return NextResponse.json(
@@ -153,8 +188,23 @@ export async function DELETE(
   context: RouteContext,
 ) {
   try {
+    const session = await auth.api.getSession({
+      headers: await headers(),
+    });
+
+    if (!session) {
+      return NextResponse.json(
+        { error: "Unauthorized." },
+        { status: 401 },
+      );
+    }
+
     const { id, metricId } = await context.params;
-    const deleted = await deleteMetric(id, metricId);
+    const deleted = await deleteMetric(
+      id,
+      metricId,
+      session.user.id,
+    );
 
     if (!deleted) {
       return NextResponse.json(

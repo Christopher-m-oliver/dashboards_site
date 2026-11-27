@@ -1,6 +1,5 @@
-import { prisma } from "@/lib/prisma";
 
-const developmentUserEmail = "dev@dashboards.local";
+import { prisma } from "@/lib/prisma";
 
 export type CreateMetricInput = {
   name: string;
@@ -16,19 +15,12 @@ export type UpdateMetricInput = {
 
 async function getOwnedDashboard(
   dashboardId: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true },
-  });
-
-  if (!user) return null;
-
   return prisma.dashboard.findFirst({
     where: {
       id: dashboardId,
-      userId: user.id,
+      userId,
     },
     select: { id: true },
   });
@@ -36,9 +28,9 @@ async function getOwnedDashboard(
 
 export async function getDashboardMetrics(
   dashboardId: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const dashboard = await getOwnedDashboard(dashboardId, email);
+  const dashboard = await getOwnedDashboard(dashboardId, userId);
 
   if (!dashboard) return null;
 
@@ -58,9 +50,9 @@ export async function getDashboardMetrics(
 export async function getMetricById(
   dashboardId: string,
   metricId: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const dashboard = await getOwnedDashboard(dashboardId, email);
+  const dashboard = await getOwnedDashboard(dashboardId, userId);
 
   if (!dashboard) return null;
 
@@ -81,9 +73,9 @@ export async function getMetricById(
 export async function createMetric(
   dashboardId: string,
   input: CreateMetricInput,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const dashboard = await getOwnedDashboard(dashboardId, email);
+  const dashboard = await getOwnedDashboard(dashboardId, userId);
 
   if (!dashboard) return null;
 
@@ -105,9 +97,9 @@ export async function updateMetric(
   dashboardId: string,
   metricId: string,
   input: UpdateMetricInput,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const dashboard = await getOwnedDashboard(dashboardId, email);
+  const dashboard = await getOwnedDashboard(dashboardId, userId);
 
   if (!dashboard) return null;
 
@@ -144,9 +136,9 @@ export async function updateMetric(
 export async function deleteMetric(
   dashboardId: string,
   metricId: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const dashboard = await getOwnedDashboard(dashboardId, email);
+  const dashboard = await getOwnedDashboard(dashboardId, userId);
 
   if (!dashboard) return false;
 

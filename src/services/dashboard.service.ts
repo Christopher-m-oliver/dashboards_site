@@ -1,6 +1,5 @@
-import { prisma } from "@/lib/prisma";
 
-const developmentUserEmail = "dev@dashboards.local";
+import { prisma } from "@/lib/prisma";
 
 type CreateDashboardInput = {
   title: string;
@@ -16,23 +15,11 @@ export type UpdateDashboardInput = {
 
 export async function updateDashboard(
   id: string,
+  userId: string,
   input: UpdateDashboardInput,
-  email = developmentUserEmail,
 ) {
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true },
-  });
-
-  if (!user) {
-    return null;
-  }
-
   const dashboard = await prisma.dashboard.findFirst({
-    where: {
-      id,
-      userId: user.id,
-    },
+    where: { id, userId },
     select: { id: true },
   });
 
@@ -68,44 +55,23 @@ export async function updateDashboard(
     data,
   });
 
-  return getDashboardById(id, email);
+  return getDashboardById(id, userId);
 }
 
 export async function deleteDashboard(
   id: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true },
-  });
-
-  if (!user) {
-    return false;
-  }
-
   const result = await prisma.dashboard.deleteMany({
-    where: {
-      id,
-      userId: user.id,
-    },
+    where: { id, userId },
   });
 
   return result.count > 0;
 }
 
-export async function getUserDashboards(
-  email = developmentUserEmail,
-) {
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true },
-  });
-
-  if (!user) return [];
-
+export async function getUserDashboards(userId: string) {
   return prisma.dashboard.findMany({
-    where: { userId: user.id },
+    where: { userId },
     include: {
       category: true,
       metrics: {
@@ -123,20 +89,10 @@ export async function getUserDashboards(
 
 export async function getDashboardById(
   id: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true },
-  });
-
-  if (!user) return null;
-
   return prisma.dashboard.findFirst({
-    where: {
-      id,
-      userId: user.id,
-    },
+    where: { id, userId },
     include: {
       category: true,
       metrics: {
@@ -153,17 +109,8 @@ export async function getDashboardById(
 
 export async function createDashboard(
   input: CreateDashboardInput,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true },
-  });
-
-  if (!user) {
-    throw new Error("DEVELOPMENT_USER_NOT_FOUND");
-  }
-
   if (input.categoryId) {
     const category = await prisma.category.findUnique({
       where: { id: input.categoryId },
@@ -180,7 +127,7 @@ export async function createDashboard(
       title: input.title,
       description: input.description?.trim() || null,
       categoryId: input.categoryId || null,
-      userId: user.id,
+      userId,
     },
     include: {
       category: true,

@@ -1,6 +1,5 @@
-import { prisma } from "@/lib/prisma";
 
-const developmentUserEmail = "dev@dashboards.local";
+import { prisma } from "@/lib/prisma";
 
 export type UpsertGoalInput = {
   targetValue: number;
@@ -9,20 +8,13 @@ export type UpsertGoalInput = {
 async function getOwnedMetric(
   dashboardId: string,
   metricId: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true },
-  });
-
-  if (!user) return null;
-
   return prisma.metric.findFirst({
     where: {
       id: metricId,
       dashboardId,
-      dashboard: { userId: user.id },
+      dashboard: { userId },
     },
     select: { id: true },
   });
@@ -31,9 +23,9 @@ async function getOwnedMetric(
 export async function getMetricGoal(
   dashboardId: string,
   metricId: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const metric = await getOwnedMetric(dashboardId, metricId, email);
+  const metric = await getOwnedMetric(dashboardId, metricId, userId);
 
   if (!metric) return null;
 
@@ -46,9 +38,9 @@ export async function upsertMetricGoal(
   dashboardId: string,
   metricId: string,
   input: UpsertGoalInput,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const metric = await getOwnedMetric(dashboardId, metricId, email);
+  const metric = await getOwnedMetric(dashboardId, metricId, userId);
 
   if (!metric) return null;
 
@@ -67,9 +59,9 @@ export async function upsertMetricGoal(
 export async function deleteMetricGoal(
   dashboardId: string,
   metricId: string,
-  email = developmentUserEmail,
+  userId: string,
 ) {
-  const metric = await getOwnedMetric(dashboardId, metricId, email);
+  const metric = await getOwnedMetric(dashboardId, metricId, userId);
 
   if (!metric) return false;
 

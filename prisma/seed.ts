@@ -1,4 +1,7 @@
-import bcrypt from "bcryptjs";
+
+import { randomUUID } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
+
 import { prisma } from "../src/lib/prisma";
 
 const categories = [
@@ -17,20 +20,50 @@ async function main() {
     });
   }
 
-  const passwordHash = await bcrypt.hash(
-    "development-only-password",
-    10,
-  );
+  const email = "dev@dashboards.local";
+  const password = "development-only-password";
+
+  const passwordHash = await hashPassword(password);
 
   const user = await prisma.user.upsert({
-    where: { email: "dev@dashboards.local" },
-    update: { name: "Development User" },
+    where: { email },
+    update: {
+      name: "Development User",
+      passwordHash: null,
+    },
     create: {
       name: "Development User",
-      email: "dev@dashboards.local",
-      passwordHash,
+      email,
     },
   });
+
+  const existingAccount = await prisma.account.findFirst({
+    where: {
+      userId: user.id,
+      providerId: "credential",
+    },
+    select: { id: true },
+  });
+
+  if (existingAccount) {
+    await prisma.account.update({
+      where: { id: existingAccount.id },
+      data: {
+        accountId: user.id,
+        password: passwordHash,
+      },
+    });
+  } else {
+    await prisma.account.create({
+      data: {
+        id: randomUUID(),
+        accountId: user.id,
+        providerId: "credential",
+        userId: user.id,
+        password: passwordHash,
+      },
+    });
+  }
 
   const fitnessCategory = await prisma.category.findUniqueOrThrow({
     where: { slug: "fitness" },
@@ -59,4 +92,3 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
-  

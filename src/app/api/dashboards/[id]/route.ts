@@ -1,4 +1,8 @@
+
+import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+
+import { auth } from "@/lib/auth";
 import {
   deleteDashboard,
   getDashboardById,
@@ -14,8 +18,19 @@ export async function GET(
   context: RouteContext,
 ) {
   try {
+    const session = await auth.api.getSession({
+      headers: await headers(),
+    });
+
+    if (!session) {
+      return NextResponse.json(
+        { error: "Unauthorized." },
+        { status: 401 },
+      );
+    }
+
     const { id } = await context.params;
-    const dashboard = await getDashboardById(id);
+    const dashboard = await getDashboardById(id, session.user.id);
 
     if (!dashboard) {
       return NextResponse.json(
@@ -40,6 +55,17 @@ export async function PATCH(
   context: RouteContext,
 ) {
   try {
+    const session = await auth.api.getSession({
+      headers: await headers(),
+    });
+
+    if (!session) {
+      return NextResponse.json(
+        { error: "Unauthorized." },
+        { status: 401 },
+      );
+    }
+
     const { id } = await context.params;
     const body: unknown = await request.json();
 
@@ -100,17 +126,21 @@ export async function PATCH(
       );
     }
 
-    const dashboard = await updateDashboard(id, {
-      ...(input.title !== undefined && {
-        title: input.title as string,
-      }),
-      ...(input.description !== undefined && {
-        description: input.description as string | null,
-      }),
-      ...(input.categoryId !== undefined && {
-        categoryId: input.categoryId as string | null,
-      }),
-    });
+    const dashboard = await updateDashboard(
+      id,
+      session.user.id,
+      {
+        ...(input.title !== undefined && {
+          title: input.title as string,
+        }),
+        ...(input.description !== undefined && {
+          description: input.description as string | null,
+        }),
+        ...(input.categoryId !== undefined && {
+          categoryId: input.categoryId as string | null,
+        }),
+      },
+    );
 
     if (!dashboard) {
       return NextResponse.json(
@@ -152,8 +182,19 @@ export async function DELETE(
   context: RouteContext,
 ) {
   try {
+    const session = await auth.api.getSession({
+      headers: await headers(),
+    });
+
+    if (!session) {
+      return NextResponse.json(
+        { error: "Unauthorized." },
+        { status: 401 },
+      );
+    }
+
     const { id } = await context.params;
-    const deleted = await deleteDashboard(id);
+    const deleted = await deleteDashboard(id, session.user.id);
 
     if (!deleted) {
       return NextResponse.json(

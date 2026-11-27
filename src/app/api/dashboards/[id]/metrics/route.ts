@@ -1,4 +1,8 @@
+
+import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+
+import { auth } from "@/lib/auth";
 import {
   createMetric,
   getDashboardMetrics,
@@ -21,8 +25,19 @@ export async function GET(
   context: RouteContext,
 ) {
   try {
+    const session = await auth.api.getSession({
+      headers: await headers(),
+    });
+
+    if (!session) {
+      return NextResponse.json(
+        { error: "Unauthorized." },
+        { status: 401 },
+      );
+    }
+
     const { id } = await context.params;
-    const metrics = await getDashboardMetrics(id);
+    const metrics = await getDashboardMetrics(id, session.user.id);
 
     if (!metrics) {
       return NextResponse.json(
@@ -47,6 +62,17 @@ export async function POST(
   context: RouteContext,
 ) {
   try {
+    const session = await auth.api.getSession({
+      headers: await headers(),
+    });
+
+    if (!session) {
+      return NextResponse.json(
+        { error: "Unauthorized." },
+        { status: 401 },
+      );
+    }
+
     const { id } = await context.params;
     const body: unknown = await request.json();
 
@@ -107,11 +133,15 @@ export async function POST(
       );
     }
 
-    const metric = await createMetric(id, {
-      name: input.name,
-      unit: input.unit as string | null | undefined,
-      valueType: input.valueType as CreateMetricInput["valueType"],
-    });
+    const metric = await createMetric(
+      id,
+      {
+        name: input.name,
+        unit: input.unit as string | null | undefined,
+        valueType: input.valueType as CreateMetricInput["valueType"],
+      },
+      session.user.id,
+    );
 
     if (!metric) {
       return NextResponse.json(
