@@ -33,6 +33,11 @@ export function AppSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebar();
+  const { data: session } = authClient.useSession();
+
+  const userName = session?.user.name ?? "Usuário";
+  const userEmail = session?.user.email ?? "";
+  const userInitial = userName.charAt(0).toUpperCase();
 
   const closeMobileSidebar = () => {
     if (isMobile) {
@@ -45,6 +50,7 @@ export function AppSidebar() {
     router.replace("/login");
     router.refresh();
   };
+
 
   return (
     <Sidebar collapsible="icon">
@@ -139,16 +145,16 @@ export function AppSidebar() {
               >
                 <Avatar className="size-6 rounded-md">
                   <AvatarFallback className="rounded-md">
-                    U
-                  </AvatarFallback>
+                    {userInitial}
+                </AvatarFallback>
                 </Avatar>
 
                 <div className="grid flex-1 text-left leading-tight">
                   <span className="truncate text-sm font-medium">
-                    User
+                    {userName}
                   </span>
                   <span className="truncate text-xs text-muted-foreground">
-                    user@example.com
+                    {userEmail}
                   </span>
                 </div>
 

@@ -1,7 +1,6 @@
 
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
-
 import { prisma } from "../src/lib/prisma";
 
 const categories = [
@@ -21,6 +20,7 @@ async function main() {
   }
 
   const email = "dev@dashboards.local";
+  const name = "Development User";
   const password = "development-only-password";
 
   const passwordHash = await hashPassword(password);
@@ -28,12 +28,14 @@ async function main() {
   const user = await prisma.user.upsert({
     where: { email },
     update: {
-      name: "Development User",
+      name,
       passwordHash: null,
+      role: "ADMIN",
     },
     create: {
-      name: "Development User",
+      name,
       email,
+      role: "ADMIN",
     },
   });
 
