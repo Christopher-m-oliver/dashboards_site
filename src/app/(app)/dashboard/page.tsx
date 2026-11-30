@@ -1,224 +1,293 @@
-import { CalendarDays } from "lucide-react";
 
-import { MetricCard } from "@/components/dashboard/metric-card";
-import { DashboardListItem } from "@/components/dashboard/dashboard-list-item";
-import { WeeklyGoalItem } from "@/components/dashboard/weekly-goal-item";
-import { RecordItem } from "@/components/dashboard/record-item";
-import { MiniLineChart } from "@/components/charts/mini-line-chart";
+import Link from "next/link";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { ArrowRight, Plus } from "lucide-react";
 
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { auth } from "@/lib/auth";
 import { categoryStyles } from "@/lib/category-styles";
-import { formatNumber } from "@/lib/format";
+import { formatRelativeTime } from "@/lib/format";
+import { formatMetricText } from "@/lib/metric-format";
+import { getUserDashboards } from "@/services/dashboard.service";
 
-import {
-  activeDashboard,
-  categories,
-  dailyStepsGoal,
-  fitnessMetrics,
-  myDashboards,
-  recentRecords,
-  weeklyGoals,
-  weeklyStepsSeries,
-  weeklyStepsTotal,
-} from "@/data/overview-mock";
+export default async function Home() {
+  const session = await auth.api.getSession({
+    headers: await headers(),
+  });
 
-export default function Home() {
-  const categoryLabel =
-    categories.find(
-      (category) =>
-        category.key === activeDashboard.category
-    )?.label ?? activeDashboard.category;
+  if (!session) {
+    redirect("/login");
+  }
 
-  const categoryStyle =
-    categoryStyles[activeDashboard.category];
+  const dashboards = await getUserDashboards(session.user.id);
+
+  const metrics = dashboards.flatMap((dashboard) =>
+    dashboard.metrics.map((metric) => ({
+      ...metric,
+      dashboardId: dashboard.id,
+      dashboardTitle: dashboard.title,
+    }))
+  );
+
+  const trackedMetrics = metrics.filter(
+    (metric) => metric.entries.length > 0
+  );
+
+  const recentEntries = trackedMetrics
+    .flatMap((metric) =>
+      metric.entries.map((entry) => ({
+        ...entry,
+        metricId: metric.id,
+        metricName: metric.name,
+        valueType: metric.valueType,
+        unit: metric.unit,
+        dashboardId: metric.dashboardId,
+        dashboardTitle: metric.dashboardTitle,
+      }))
+    )
+    .sort(
+      (a, b) =>
+        b.recordedAt.getTime() - a.recordedAt.getTime()
+    )
+    .slice(0, 6);
 
   return (
     <div className="mx-auto flex w-full max-w-360 flex-col gap-7">
-      <header className="border-b border-border pb-5">
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div>
-            <p className="mb-2 text-[11px] font-medium uppercase tracking-widest text-muted-foreground">
-              Visão geral
-            </p>
+      <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="mb-2 text-[11px] font-medium uppercase tracking-widest text-muted-foreground">
+            Workspace
+          </p>
 
-            <div className="flex items-center gap-2.5">
-              <span
-                className={cn(
-                  "size-2",
-                  categoryStyle.dot
-                )}
-              />
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            Visão geral
+          </h1>
 
-              <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-                {activeDashboard.title}
-              </h1>
-            </div>
-
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              {categoryLabel}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <CalendarDays className="size-3.5" />
-
-            <span>Período</span>
-
-            <span className="font-mono font-medium text-foreground">
-              {activeDashboard.period}
-            </span>
-          </div>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Resumo dos seus indicadores e atividades.
+          </p>
         </div>
+
+        <Button
+          nativeButton={false}
+          className="w-full sm:w-auto"
+          render={<Link href="/dashboards/new" />}
+        >
+          <Plus className="size-4" />
+          Novo dashboard
+        </Button>
       </header>
 
-      <section aria-labelledby="metricas-heading">
-        <h2 id="metricas-heading" className="sr-only">
-          Métricas principais
-        </h2>
+      <section aria-label="Resumo dos indicadores">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="border border-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">
+              Dashboards
+            </p>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {fitnessMetrics.map((metric) => (
-            <MetricCard
-              key={metric.id}
-              metric={metric}
-            />
-          ))}
+            <p className="mt-2 font-mono text-2xl font-medium tabular-nums text-foreground">
+              {dashboards.length}
+            </p>
+          </div>
+
+          <div className="border border-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">
+              Métricas cadastradas
+            </p>
+
+            <p className="mt-2 font-mono text-2xl font-medium tabular-nums text-foreground">
+              {metrics.length}
+            </p>
+          </div>
+
+          <div className="border border-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">
+              Métricas com registros
+            </p>
+
+            <p className="mt-2 font-mono text-2xl font-medium tabular-nums text-foreground">
+              {trackedMetrics.length}
+            </p>
+          </div>
         </div>
       </section>
 
       <section
-        aria-labelledby="steps-chart-heading"
-        className="border border-border bg-card"
+        aria-labelledby="dashboards-heading"
+        className="overflow-hidden rounded-lg border border-border bg-card"
       >
-        <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div>
             <h2
-              id="steps-chart-heading"
+              id="dashboards-heading"
               className="text-sm font-medium text-foreground"
             >
-              Passos
+              Meus dashboards
             </h2>
 
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Distribuição diária no período selecionado
+              Acesse seus painéis de acompanhamento.
             </p>
           </div>
 
-          <div className="text-left sm:text-right">
-            <p className="font-mono text-lg font-medium tabular-nums text-foreground">
-              {formatNumber(weeklyStepsTotal)}
+          <Link
+            href="/dashboards"
+            className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Ver todos
+          </Link>
+        </div>
+
+        {dashboards.length === 0 ? (
+          <div className="px-4 py-8 text-center">
+            <p className="text-sm font-medium text-foreground">
+              Nenhum dashboard criado
             </p>
 
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-              total no período
+            <p className="mt-1 text-xs text-muted-foreground">
+              Crie seu primeiro painel para começar a acompanhar seus
+              indicadores.
             </p>
+
+            <Button
+              nativeButton={false}
+              className="mt-4"
+              render={<Link href="/dashboards/new" />}
+            >
+              <Plus className="size-4" />
+              Criar dashboard
+            </Button>
           </div>
-        </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {dashboards.slice(0, 5).map((dashboard) => {
+              const categoryStyle = dashboard.category
+                ? categoryStyles[
+                    dashboard.category.slug as keyof typeof categoryStyles
+                  ]
+                : undefined;
 
-        <div className="px-4 pb-3 pt-5">
-          <MiniLineChart
-            data={weeklyStepsSeries}
-            goal={dailyStepsGoal}
-            goalLabel="Meta diária"
-            className="h-48 w-full sm:h-56 lg:h-64"
-          />
-        </div>
+              const latestMetric = dashboard.metrics.find(
+                (metric) => metric.entries.length > 0
+              );
+
+              const latestEntry = latestMetric?.entries[0];
+
+              return (
+                <Link
+                  key={dashboard.id}
+                  href={`/dashboards/${dashboard.id}`}
+                  className="flex flex-col gap-3 px-4 py-3 transition-colors hover:bg-secondary/40 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`size-2 shrink-0 ${
+                          categoryStyle?.dot ?? "bg-muted-foreground"
+                        }`}
+                      />
+
+                      <h3 className="truncate text-sm font-medium text-foreground">
+                        {dashboard.title}
+                      </h3>
+                    </div>
+
+                    <p className="mt-1 pl-4 text-xs text-muted-foreground">
+                      {dashboard.category?.name ?? "Sem categoria"}
+                      {" · "}
+                      {dashboard.metrics.length} métricas
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 sm:justify-end">
+                    <div className="sm:text-right">
+                      <p className="font-mono text-sm font-medium tabular-nums text-foreground">
+                        {latestMetric && latestEntry
+                          ? formatMetricText(
+                              Number(latestEntry.value),
+                              latestMetric.valueType,
+                              latestMetric.unit
+                            )
+                          : "Sem registros"}
+                      </p>
+
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {latestEntry
+                          ? `${latestMetric.name} · ${formatRelativeTime(
+                              latestEntry.recordedAt.toISOString()
+                            )}`
+                          : "Nenhuma atividade"}
+                      </p>
+                    </div>
+
+                    <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <section
-  aria-labelledby="tracking-heading"
-  className="overflow-hidden rounded-lg border border-border bg-card"
->
-  <div className="px-4 py-3">
-    <h2
-      id="tracking-heading"
-      className="text-sm font-medium text-foreground"
-    >
-      Acompanhamento semanal
-    </h2>
-
-    <p className="mt-0.5 text-xs text-muted-foreground">
-      Progresso das metas e atividade recente
-    </p>
-  </div>
-
-  <div className="grid grid-cols-1 gap-6 px-4 pb-4 lg:grid-cols-[1.1fr_0.9fr]">
-    <div>
-      <div className="mb-4 flex items-baseline justify-between">
-        <h3 className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-          Metas
-        </h3>
-
-        <span className="font-mono text-[11px] text-muted-foreground">
-          {weeklyGoals.length} indicadores
-        </span>
-      </div>
-
-      <div className="flex flex-col gap-5">
-        {weeklyGoals.map((goal) => (
-          <WeeklyGoalItem
-            key={goal.id}
-            goal={goal}
-          />
-        ))}
-      </div>
-    </div>
-
-    <div>
-      <div className="mb-1 flex items-baseline justify-between">
-        <h3 className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-          Últimos registros
-        </h3>
-
-        <span className="font-mono text-[11px] text-muted-foreground">
-          Recentes
-        </span>
-      </div>
-
-      <div className="divide-y divide-border">
-        {recentRecords.map((record) => (
-          <RecordItem
-            key={record.id}
-            record={record}
-          />
-        ))}
-      </div>
-    </div>
-  </div>
-</section>
-
-      <section
-  aria-labelledby="dashboards-heading"
-  className="overflow-hidden rounded-lg border border-border bg-card"
->
-  <div className="flex items-center justify-between border-b border-border px-4 py-3">
-    <div>
-      <h2
-        id="dashboards-heading"
-        className="text-sm font-medium text-foreground"
+        aria-labelledby="activity-heading"
+        className="overflow-hidden rounded-lg border border-border bg-card"
       >
-        Meus dashboards
-      </h2>
+        <div className="border-b border-border px-4 py-3">
+          <h2
+            id="activity-heading"
+            className="text-sm font-medium text-foreground"
+          >
+            Atividade recente
+          </h2>
 
-      <p className="mt-0.5 text-xs text-muted-foreground">
-        Acesse e acompanhe seus outros painéis
-      </p>
-    </div>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Últimos registros das suas métricas.
+          </p>
+        </div>
 
-    <span className="font-mono text-xs tabular-nums text-muted-foreground">
-      {myDashboards.length}
-    </span>
-  </div>
+        {recentEntries.length === 0 ? (
+          <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+            Seus registros aparecerão aqui quando você começar a
+            acompanhar métricas.
+          </p>
+        ) : (
+          <div className="divide-y divide-border">
+            {recentEntries.map((entry) => (
+              <Link
+                key={entry.id}
+                href={`/dashboards/${entry.dashboardId}/data`}
+                className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-secondary/40 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-foreground">
+                    {entry.metricName}
+                  </p>
 
-  <div className="px-4">
-    {myDashboards.map((dashboard) => (
-      <DashboardListItem
-        key={dashboard.id}
-        dashboard={dashboard}
-      />
-    ))}
-  </div>
-</section>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    {entry.dashboardTitle}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 sm:justify-end">
+                  <span className="font-mono text-sm font-medium tabular-nums text-foreground">
+                    {formatMetricText(
+                      Number(entry.value),
+                      entry.valueType,
+                      entry.unit
+                    )}
+                  </span>
+
+                  <span className="text-xs text-muted-foreground">
+                    {formatRelativeTime(entry.recordedAt.toISOString())}
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
