@@ -67,7 +67,6 @@
 }
 
 :root {
-  /* UI chrome */
   --background: oklch(0.976 0.003 264.542);
   --foreground: oklch(0.205 0.017 268.829);
 
@@ -96,22 +95,19 @@
   --input: var(--border);
   --ring: var(--primary);
 
-  /* Category accents */
   --category-fitness: oklch(0.764 0.138 77.961);
   --category-financas: oklch(0.622 0.133 155.520);
   --category-produtividade: oklch(0.586 0.171 261.136);
   --category-estudos: oklch(0.606 0.219 292.717);
 
-  /* Charts reuse category accents */
   --chart-1: var(--category-fitness);
   --chart-2: var(--category-financas);
   --chart-3: var(--category-produtividade);
   --chart-4: var(--category-estudos);
   --chart-5: var(--primary);
 
-  --radius: 0.625rem;
+  --radius: 0.375rem;
 
-  /* Sidebar */
   --sidebar: var(--background);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
@@ -179,4 +175,12 @@
   html {
     @apply font-sans;
   }
+}
+
+@utility label-caps {
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted-foreground);
 }
