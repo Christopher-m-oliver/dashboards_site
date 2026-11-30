@@ -1,316 +1,725 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import {
+  displayUnit,
+  formatMetricText,
+  unitSymbol,
+  type MetricValueType,
+} from "@/lib/metric-format";
 
-interface Entry {
-  date: string;
-  metric: string;
-  value: string;
+export interface PanelMetric {
+  id: string;
+  name: string;
+  unit: string | null;
+  valueType: MetricValueType;
+  goal: number | null;
+}
+
+export interface PanelEntry {
+  id: string;
+  metricId: string;
+  value: number;
+  recordedAt: string;
   source: string;
 }
 
 interface DashboardDataPanelProps {
-  initialEntries: Entry[];
+  dashboardId: string;
+  metrics: PanelMetric[];
+  entries: PanelEntry[];
+  accentClass?: string;
 }
 
-function isValidDate(value: string) {
-  const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+const valueTypeOptions: { value: MetricValueType; label: string }[] = [
+  { value: "NUMBER", label: "Número" },
+  { value: "CURRENCY", label: "Moeda (R$)" },
+  { value: "PERCENTAGE", label: "Percentual" },
+  { value: "DURATION", label: "Duração" },
+];
 
-  if (!match) {
-    return false;
+const selectClass =
+  "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+
+function parseNumber(raw: string) {
+  const text = raw.trim().replace(/\s/g, "");
+
+  if (!text) {
+    return null;
   }
 
-  const [, day, month, year] = match;
+  let normalized = text;
 
-  const parsedDay = Number(day);
-  const parsedMonth = Number(month);
-  const parsedYear = Number(year);
+  if (text.includes(",")) {
+    normalized = text.replace(/\./g, "").replace(",", ".");
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(text)) {
+    normalized = text.replace(/\./g, "");
+  }
 
-  const date = new Date(parsedYear, parsedMonth - 1, parsedDay);
+  const value = Number(normalized);
+
+  return Number.isFinite(value) ? value : null;
+}
+
+function formatDate(iso: string) {
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date(iso));
+}
+
+async function request(
+  url: string,
+  method: string,
+  body: unknown
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const response = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    if (response.ok) {
+      return { ok: true };
+    }
+
+    const payload = await response.json().catch(() => null);
+
+    return {
+      ok: false,
+      error: payload?.error ?? "Não foi possível concluir a operação.",
+    };
+  } catch {
+    return { ok: false, error: "Falha de conexão. Tente novamente." };
+  }
+}
+
+function GoalField({
+  dashboardId,
+  metric,
+}: {
+  dashboardId: string;
+  metric: PanelMetric;
+}) {
+  const router = useRouter();
+
+  const [value, setValue] = useState(
+    metric.goal !== null ? String(metric.goal).replace(".", ",") : ""
+  );
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const parsed = parseNumber(value);
+  const canSave = parsed !== null && parsed !== metric.goal && !pending;
+  const symbol = unitSymbol(metric.valueType, metric.unit, parsed ?? 2);
+
+  async function handleSave() {
+    if (parsed === null) {
+      return;
+    }
+
+    setPending(true);
+    setError(null);
+
+    const result = await request(
+      `/api/dashboards/${dashboardId}/metrics/${metric.id}/goal`,
+      "PUT",
+      { targetValue: parsed }
+    );
+
+    setPending(false);
+
+    if (!result.ok) {
+      setError(result.error ?? "Erro ao salvar a meta.");
+      return;
+    }
+
+    router.refresh();
+  }
 
   return (
-    date.getFullYear() === parsedYear &&
-    date.getMonth() === parsedMonth - 1 &&
-    date.getDate() === parsedDay
+    <div className="grid gap-1.5">
+      <div className="flex items-center gap-2">
+        <label htmlFor={`goal-${metric.id}`} className="label-caps">
+          Meta
+        </label>
+
+        <Input
+          id={`goal-${metric.id}`}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          inputMode="decimal"
+          placeholder="Sem meta"
+          className="w-24"
+        />
+
+        {symbol ? (
+          <span className="font-mono text-xs text-muted-foreground">
+            {symbol}
+          </span>
+        ) : null}
+
+        <Button
+          type="button"
+          variant="outline"
+          onClick={handleSave}
+          disabled={!canSave}
+        >
+          {pending ? "Salvando..." : "Salvar"}
+        </Button>
+      </div>
+
+      {error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
 export function DashboardDataPanel({
-  initialEntries,
+  dashboardId,
+  metrics,
+  entries,
+  accentClass = "bg-muted-foreground",
 }: DashboardDataPanelProps) {
-  const [entries, setEntries] = useState(initialEntries);
-  const [isAdding, setIsAdding] = useState(false);
+  const router = useRouter();
 
-  const [metric, setMetric] = useState("");
-  const [value, setValue] = useState("");
-  const [date, setDate] = useState("");
+  const [showMetricForm, setShowMetricForm] = useState(false);
+  const [metricName, setMetricName] = useState("");
+  const [metricUnit, setMetricUnit] = useState("");
+  const [metricType, setMetricType] =
+    useState<MetricValueType>("NUMBER");
+  const [metricPending, setMetricPending] = useState(false);
+  const [metricError, setMetricError] = useState<string | null>(null);
 
-  const canSubmit =
-    metric.trim().length > 0 &&
-    value.trim().length > 0 &&
-    isValidDate(date);
+  const [entryMetricId, setEntryMetricId] = useState("");
+  const [entryValue, setEntryValue] = useState("");
+  const [entryDate, setEntryDate] = useState("");
+  const [entryPending, setEntryPending] = useState(false);
+  const [entryError, setEntryError] = useState<string | null>(null);
+  const [entrySaved, setEntrySaved] = useState(false);
 
-  function handleDateChange(value: string) {
-    const digits = value.replace(/\D/g, "").slice(0, 8);
+  const metricsById = new Map(
+    metrics.map((metric) => [metric.id, metric])
+  );
 
-    let formatted = digits;
+  const selectedMetricId = metricsById.has(entryMetricId)
+    ? entryMetricId
+    : (metrics[0]?.id ?? "");
 
-    if (digits.length > 2) {
-      formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
-    }
+  const selectedMetric = metricsById.get(selectedMetricId);
 
-    if (digits.length > 4) {
-      formatted = `${digits.slice(0, 2)}/${digits.slice(
-        2,
-        4
-      )}/${digits.slice(4)}`;
-    }
+  const selectedSymbol = selectedMetric
+    ? unitSymbol(
+        selectedMetric.valueType,
+        selectedMetric.unit,
+        parseNumber(entryValue) ?? 2
+      )
+    : null;
 
-    setDate(formatted);
+  const parsedValue = parseNumber(entryValue);
+
+  const metricFormOpen = showMetricForm || metrics.length === 0;
+
+  const canCreateMetric =
+    metricName.trim().length > 0 && !metricPending;
+
+  const canCreateEntry =
+    selectedMetricId.length > 0 &&
+    parsedValue !== null &&
+    !entryPending;
+
+  function resetMetricForm() {
+    setMetricName("");
+    setMetricUnit("");
+    setMetricType("NUMBER");
+    setMetricError(null);
   }
 
-  function handleAddEntry() {
-    if (!canSubmit) {
+  async function handleCreateMetric(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!canCreateMetric) {
       return;
     }
 
-    setEntries((current) => [
+    setMetricPending(true);
+    setMetricError(null);
+
+    const result = await request(
+      `/api/dashboards/${dashboardId}/metrics`,
+      "POST",
       {
-        metric: metric.trim(),
-        value: value.trim(),
-        date,
-        source: "Manual",
-      },
-      ...current,
-    ]);
+        name: metricName.trim(),
+        unit: metricUnit.trim() || null,
+        valueType: metricType,
+      }
+    );
 
-    setMetric("");
-    setValue("");
-    setDate("");
-    setIsAdding(false);
+    setMetricPending(false);
+
+    if (!result.ok) {
+      setMetricError(result.error ?? "Erro ao criar a métrica.");
+      return;
+    }
+
+    resetMetricForm();
+    setShowMetricForm(false);
+    router.refresh();
   }
 
-  function handleCancel() {
-    setMetric("");
-    setValue("");
-    setDate("");
-    setIsAdding(false);
+  async function handleCreateEntry(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!canCreateEntry || parsedValue === null) {
+      return;
+    }
+
+    setEntryPending(true);
+    setEntryError(null);
+    setEntrySaved(false);
+
+    const result = await request(
+      `/api/dashboards/${dashboardId}/metrics/${selectedMetricId}/entries`,
+      "POST",
+      {
+        value: parsedValue,
+        source: "manual",
+        ...(entryDate && {
+          recordedAt: new Date(
+            `${entryDate}T12:00:00-03:00`
+          ).toISOString(),
+        }),
+      }
+    );
+
+    setEntryPending(false);
+
+    if (!result.ok) {
+      setEntryError(result.error ?? "Erro ao registrar o valor.");
+      return;
+    }
+
+    setEntryValue("");
+    setEntryDate("");
+    setEntrySaved(true);
+    router.refresh();
   }
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <Button
-          className="w-full sm:w-auto"
-          onClick={() => {
-            if (isAdding) {
-              handleCancel();
-            } else {
-              setIsAdding(true);
-            }
-          }}
-        >
-          {isAdding ? (
-            <>
-              <X className="size-4" />
-              Cancelar
-            </>
-          ) : (
-            <>
-              <Plus className="size-4" />
-              Novo registro
-            </>
-          )}
-        </Button>
-      </div>
-
-      {isAdding ? (
-        <section className="rounded-lg border border-border bg-card p-4">
-          <div className="mb-5">
-            <h2 className="text-sm font-medium text-foreground">
-              Adicionar registro
-            </h2>
-
-            <p className="mt-1 text-xs text-muted-foreground">
-              Insira manualmente uma nova medição no dashboard.
-            </p>
-          </div>
-
-          <div className="grid gap-5 md:grid-cols-3">
-            <div className="grid content-start gap-1.5">
-              <label
-                htmlFor="metric"
-                className="text-xs font-medium text-foreground"
-              >
-                Métrica
-              </label>
-
-              <Input
-                id="metric"
-                value={metric}
-                onChange={(event) => setMetric(event.target.value)}
-                placeholder="Ex.: Passos"
-              />
-
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
-                Nome do dado acompanhado, como Passos, Peso ou
-                Calorias.
-              </p>
-            </div>
-
-            <div className="grid content-start gap-1.5">
-              <label
-                htmlFor="value"
-                className="text-xs font-medium text-foreground"
-              >
-                Valor
-              </label>
-
-              <Input
-                id="value"
-                value={value}
-                onChange={(event) => setValue(event.target.value)}
-                placeholder="Ex.: 8.240 ou 76,8 kg"
-              />
-
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
-                Informe o valor e inclua a unidade quando necessário.
-              </p>
-            </div>
-
-            <div className="grid content-start gap-1.5">
-              <label
-                htmlFor="date"
-                className="text-xs font-medium text-foreground"
-              >
-                Data
-              </label>
-
-              <Input
-                id="date"
-                value={date}
-                onChange={(event) =>
-                  handleDateChange(event.target.value)
-                }
-                placeholder="dd/mm/aaaa"
-                inputMode="numeric"
-                maxLength={10}
-                aria-describedby="date-help"
-              />
-
-              <p
-                id="date-help"
-                className="text-[11px] leading-relaxed text-muted-foreground"
-              >
-                Use o formato dia/mês/ano, por exemplo 21/08/2026.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-5 flex justify-end">
-            <Button
-              type="button"
-              onClick={handleAddEntry}
-              disabled={!canSubmit}
-            >
-              <Plus className="size-4" />
-              Adicionar registro
-            </Button>
-          </div>
-        </section>
-      ) : null}
-
-      <section className="overflow-hidden rounded-lg border border-border bg-card">
-        <div className="border-b border-border px-4 py-3">
+  const metricsSection = (
+    <section className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="flex items-center justify-between gap-4 border-b border-border px-4 py-3">
+        <div>
           <h2 className="text-sm font-medium text-foreground">
-            Registros recentes
+            Métricas
           </h2>
 
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Dados simulados para demonstração do fluxo.
+            O que este dashboard acompanha, com unidade e meta.
           </p>
         </div>
 
-        <div className="divide-y divide-border sm:hidden">
-          {entries.map((entry, index) => (
-            <div
-              key={`${entry.date}-${entry.metric}-${index}`}
-              className="grid gap-3 px-4 py-4"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs text-muted-foreground">
-                    Métrica
+        {metrics.length > 0 ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              if (showMetricForm) {
+                resetMetricForm();
+              }
+
+              setShowMetricForm((current) => !current);
+            }}
+          >
+            {showMetricForm ? (
+              <>
+                <X className="size-4" />
+                Cancelar
+              </>
+            ) : (
+              <>
+                <Plus className="size-4" />
+                Nova métrica
+              </>
+            )}
+          </Button>
+        ) : null}
+      </div>
+
+      {metrics.length > 0 ? (
+        <div className="divide-y divide-border">
+          {metrics.map((metric) => {
+            const unit = displayUnit(metric.unit);
+
+            return (
+              <div
+                key={metric.id}
+                className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <span
+                      className={cn("size-1.5 shrink-0", accentClass)}
+                    />
+
+                    <span className="truncate">{metric.name}</span>
                   </p>
 
-                  <p className="mt-0.5 text-sm font-medium text-foreground">
-                    {entry.metric}
+                  <p className="mt-0.5 pl-3.5 font-mono text-[11px] text-muted-foreground">
+                    {valueTypeOptions.find(
+                      (option) => option.value === metric.valueType
+                    )?.label ?? metric.valueType}
+                    {unit ? ` · ${unit}` : ""}
                   </p>
                 </div>
 
-                <p className="text-right font-mono text-sm tabular-nums text-foreground">
-                  {entry.value}
-                </p>
+                <GoalField
+                  key={`${metric.id}-${metric.goal ?? "none"}`}
+                  dashboardId={dashboardId}
+                  metric={metric}
+                />
               </div>
-
-              <div className="flex items-center justify-between gap-4 text-xs text-muted-foreground">
-                <span>{entry.date}</span>
-                <span>{entry.source}</span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
+      ) : (
+        <p className="px-4 py-4 text-sm text-muted-foreground">
+          Este dashboard ainda não tem métricas. Crie a primeira para
+          começar a registrar valores.
+        </p>
+      )}
 
-        <div className="hidden overflow-x-auto sm:block">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-secondary/60 text-xs text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 font-medium">
-                  Data
-                </th>
+      {metricFormOpen ? (
+        <form
+          onSubmit={handleCreateMetric}
+          className="grid gap-4 border-t border-border bg-secondary/40 p-4 md:grid-cols-[1.5fr_1fr_1fr_auto] md:items-end"
+        >
+          <div className="grid gap-1.5">
+            <label
+              htmlFor="metric-name"
+              className="text-xs font-medium text-foreground"
+            >
+              Nome da métrica
+            </label>
 
-                <th className="px-4 py-3 font-medium">
-                  Métrica
-                </th>
+            <Input
+              id="metric-name"
+              value={metricName}
+              onChange={(event) => setMetricName(event.target.value)}
+              placeholder="Ex.: Horas de estudo"
+              maxLength={80}
+            />
+          </div>
 
-                <th className="px-4 py-3 font-medium">
-                  Valor
-                </th>
+          <div className="grid gap-1.5">
+            <label
+              htmlFor="metric-unit"
+              className="text-xs font-medium text-foreground"
+            >
+              Unidade
+            </label>
 
-                <th className="px-4 py-3 font-medium">
-                  Origem
-                </th>
-              </tr>
-            </thead>
+            <Input
+              id="metric-unit"
+              value={metricUnit}
+              onChange={(event) => setMetricUnit(event.target.value)}
+              placeholder="Ex.: hrs, kg, min"
+              maxLength={20}
+            />
+          </div>
 
-            <tbody className="divide-y divide-border">
-              {entries.map((entry, index) => (
-                <tr key={`${entry.date}-${entry.metric}-${index}`}>
-                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                    {entry.date}
-                  </td>
+          <div className="grid gap-1.5">
+            <label
+              htmlFor="metric-type"
+              className="text-xs font-medium text-foreground"
+            >
+              Tipo de valor
+            </label>
 
-                  <td className="px-4 py-3 text-foreground">
-                    {entry.metric}
-                  </td>
-
-                  <td className="px-4 py-3 font-mono tabular-nums text-foreground">
-                    {entry.value}
-                  </td>
-
-                  <td className="px-4 py-3 text-muted-foreground">
-                    {entry.source}
-                  </td>
-                </tr>
+            <select
+              id="metric-type"
+              value={metricType}
+              onChange={(event) =>
+                setMetricType(event.target.value as MetricValueType)
+              }
+              className={selectClass}
+            >
+              {valueTypeOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
               ))}
-            </tbody>
-          </table>
+            </select>
+          </div>
+
+          <Button type="submit" disabled={!canCreateMetric}>
+            <Plus className="size-4" />
+            {metricPending ? "Criando..." : "Criar métrica"}
+          </Button>
+
+          {metricError ? (
+            <p
+              role="alert"
+              className="text-sm text-destructive md:col-span-4"
+            >
+              {metricError}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
+    </section>
+  );
+
+  const entrySection = (
+    <section className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-4 py-3">
+        <h2 className="text-sm font-medium text-foreground">
+          Novo registro
+        </h2>
+
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Escolha a métrica e informe a medição.
+        </p>
+      </div>
+
+      {metrics.length === 0 ? (
+        <p className="px-4 py-6 text-sm text-muted-foreground">
+          Crie uma métrica para começar a registrar valores.
+        </p>
+      ) : (
+        <form
+          onSubmit={handleCreateEntry}
+          className="grid gap-4 p-4 md:grid-cols-[1.5fr_1fr_1fr_auto] md:items-end"
+        >
+          <div className="grid gap-1.5">
+            <label
+              htmlFor="entry-metric"
+              className="text-xs font-medium text-foreground"
+            >
+              Métrica
+            </label>
+
+            <select
+              id="entry-metric"
+              value={selectedMetricId}
+              onChange={(event) => {
+                setEntryMetricId(event.target.value);
+                setEntrySaved(false);
+              }}
+              className={selectClass}
+            >
+              {metrics.map((metric) => (
+                <option key={metric.id} value={metric.id}>
+                  {metric.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid gap-1.5">
+            <label
+              htmlFor="entry-value"
+              className="text-xs font-medium text-foreground"
+            >
+              Valor{selectedSymbol ? ` (${selectedSymbol})` : ""}
+            </label>
+
+            <Input
+              id="entry-value"
+              value={entryValue}
+              onChange={(event) => {
+                setEntryValue(event.target.value);
+                setEntrySaved(false);
+              }}
+              inputMode="decimal"
+              placeholder="Ex.: 76,8"
+            />
+          </div>
+
+          <div className="grid gap-1.5">
+            <label
+              htmlFor="entry-date"
+              className="text-xs font-medium text-foreground"
+            >
+              Data (opcional)
+            </label>
+
+            <Input
+              id="entry-date"
+              type="date"
+              value={entryDate}
+              onChange={(event) => setEntryDate(event.target.value)}
+            />
+          </div>
+
+          <Button type="submit" disabled={!canCreateEntry}>
+            <Plus className="size-4" />
+            {entryPending ? "Salvando..." : "Registrar"}
+          </Button>
+
+          {entryError ? (
+            <p
+              role="alert"
+              className="text-sm text-destructive md:col-span-4"
+            >
+              {entryError}
+            </p>
+          ) : null}
+
+          {entrySaved ? (
+            <p
+              role="status"
+              className="text-sm text-muted-foreground md:col-span-4"
+            >
+              Registro salvo.
+            </p>
+          ) : null}
+        </form>
+      )}
+    </section>
+  );
+
+  const recordsSection = (
+    <section className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="flex items-center justify-between gap-4 border-b border-border px-4 py-3">
+        <div>
+          <h2 className="text-sm font-medium text-foreground">
+            Registros
+          </h2>
+
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Mais recentes primeiro.
+          </p>
         </div>
-      </section>
+
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">
+          {entries.length}
+        </span>
+      </div>
+
+      {entries.length === 0 ? (
+        <p className="px-4 py-6 text-sm text-muted-foreground">
+          Nenhum registro ainda.
+        </p>
+      ) : (
+        <>
+          <div className="divide-y divide-border sm:hidden">
+            {entries.map((entry) => {
+              const metric = metricsById.get(entry.metricId);
+
+              return (
+                <div key={entry.id} className="grid gap-2 px-4 py-3">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <p className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+                      <span
+                        className={cn("size-1.5 shrink-0", accentClass)}
+                      />
+
+                      <span className="truncate">
+                        {metric?.name ?? "Métrica"}
+                      </span>
+                    </p>
+
+                    <p className="whitespace-nowrap font-mono text-sm tabular-nums text-foreground">
+                      {formatMetricText(
+                        entry.value,
+                        metric?.valueType ?? "NUMBER",
+                        metric?.unit
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 font-mono text-[11px] text-muted-foreground">
+                    <span>{formatDate(entry.recordedAt)}</span>
+                    <span>{entry.source}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden overflow-x-auto sm:block">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-secondary/60">
+                <tr>
+                  <th className="label-caps px-4 py-2.5">Data</th>
+                  <th className="label-caps px-4 py-2.5">Métrica</th>
+                  <th className="label-caps px-4 py-2.5">Valor</th>
+                  <th className="label-caps px-4 py-2.5">Origem</th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-border">
+                {entries.map((entry) => {
+                  const metric = metricsById.get(entry.metricId);
+
+                  return (
+                    <tr key={entry.id}>
+                      <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                        {formatDate(entry.recordedAt)}
+                      </td>
+
+                      <td className="px-4 py-3 text-foreground">
+                        <span className="flex items-center gap-2">
+                          <span
+                            className={cn(
+                              "size-1.5 shrink-0",
+                              accentClass
+                            )}
+                          />
+
+                          {metric?.name ?? "Métrica"}
+                        </span>
+                      </td>
+
+                      <td className="px-4 py-3 font-mono tabular-nums text-foreground">
+                        {formatMetricText(
+                          entry.value,
+                          metric?.valueType ?? "NUMBER",
+                          metric?.unit
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {entry.source}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+
+  return (
+    <div className="flex flex-col gap-7">
+      {metrics.length === 0 ? (
+        <>
+          {metricsSection}
+          {entrySection}
+          {recordsSection}
+        </>
+      ) : (
+        <>
+          {entrySection}
+          {recordsSection}
+          {metricsSection}
+        </>
+      )}
     </div>
   );
 }

@@ -1,34 +1,18 @@
 import Link from "next/link";
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
-import { DashboardDataPanel } from "@/components/dashboard/dashboard-data-panel";
-
-const entries = [
-  {
-    date: "21/08/2026",
-    metric: "Passos",
-    value: "7.940",
-    source: "Manual",
-  },
-  {
-    date: "21/08/2026",
-    metric: "Calorias",
-    value: "2.140 kcal",
-    source: "Manual",
-  },
-  {
-    date: "20/08/2026",
-    metric: "Peso",
-    value: "76,8 kg",
-    source: "Manual",
-  },
-  {
-    date: "20/08/2026",
-    metric: "Treino",
-    value: "Corrida — 5,2 km",
-    source: "Manual",
-  },
-];
+import {
+  DashboardDataPanel,
+  type PanelEntry,
+  type PanelMetric,
+} from "@/components/dashboard/dashboard-data-panel";
+import { auth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+import { categoryStyles } from "@/lib/category-styles";
+import { getDashboardById } from "@/services/dashboard.service";
+import type { CategoryKey } from "@/data/overview-mock";
 
 export default async function DashboardDataPage({
   params,
@@ -36,6 +20,50 @@ export default async function DashboardDataPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+
+  const session = await auth.api.getSession({
+    headers: await headers(),
+  });
+
+  if (!session) {
+    redirect("/login");
+  }
+
+  const dashboard = await getDashboardById(id, session.user.id);
+
+  if (!dashboard) {
+    notFound();
+  }
+
+  const slug = dashboard.category?.slug as CategoryKey | undefined;
+  const dotClass = slug
+    ? (categoryStyles[slug]?.dot ?? "bg-muted-foreground")
+    : "bg-muted-foreground";
+
+  const metrics: PanelMetric[] = dashboard.metrics.map((metric) => ({
+    id: metric.id,
+    name: metric.name,
+    unit: metric.unit,
+    valueType: metric.valueType,
+    goal: metric.goal ? Number(metric.goal.targetValue) : null,
+  }));
+
+  const entries: PanelEntry[] = dashboard.metrics
+    .flatMap((metric) =>
+      metric.entries.map((entry) => ({
+        id: entry.id,
+        metricId: metric.id,
+        value: Number(entry.value),
+        recordedAt: entry.recordedAt.toISOString(),
+        source: entry.source,
+      }))
+    )
+    .sort(
+      (a, b) =>
+        new Date(b.recordedAt).getTime() -
+        new Date(a.recordedAt).getTime()
+    )
+    .slice(0, 100);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-7">
@@ -48,20 +76,26 @@ export default async function DashboardDataPage({
           Voltar ao dashboard
         </Link>
 
-        <p className="mb-2 text-[11px] font-medium uppercase tracking-widest text-muted-foreground">
-          Dados
-        </p>
+        <p className="label-caps mb-2">Dados</p>
 
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           Gerenciar dados
         </h1>
 
-        <p className="mt-1.5 text-sm text-muted-foreground">
-          Visualize e simule a inserção de registros do dashboard.
+        <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <span className={cn("size-2", dotClass)} />
+          <span>{dashboard.title}</span>
+          <span className="text-border">/</span>
+          <span>{dashboard.category?.name ?? "Sem categoria"}</span>
         </p>
       </header>
 
-      <DashboardDataPanel initialEntries={entries} />
+      <DashboardDataPanel
+        dashboardId={dashboard.id}
+        metrics={metrics}
+        entries={entries}
+        accentClass={dotClass}
+      />
     </div>
   );
 }
