@@ -1,9 +1,14 @@
-
 "use client";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronsUpDown, Gauge, LogOut, User } from "lucide-react";
+import {
+  ChevronsUpDown,
+  Gauge,
+  LogOut,
+  ShieldCheck,
+  User,
+} from "lucide-react";
 
 import {
   Sidebar,
@@ -29,7 +34,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { primaryNav, secondaryNav } from "@/components/layout/nav-config";
 import { authClient } from "@/lib/auth-client";
 
-export function AppSidebar() {
+export function AppSidebar({ isAdmin }: { isAdmin: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebar();
@@ -51,6 +56,8 @@ export function AppSidebar() {
     router.refresh();
   };
 
+  const isActive = (href: string) =>
+    pathname === href || pathname.startsWith(`${href}/`);
 
   return (
     <Sidebar collapsible="icon">
@@ -86,57 +93,75 @@ export function AppSidebar() {
 
           <SidebarGroupContent>
             <SidebarMenu>
-              {primaryNav.map((item) => {
-                const isActive = pathname === item.href;
-
-                return (
-                  <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton
-                      isActive={isActive}
-                      tooltip={item.title}
-                      render={
-                        <Link
-                          href={item.href}
-                          onClick={closeMobileSidebar}
-                        />
-                      }
-                    >
-                      <item.icon />
-                      <span>{item.title}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
+              {primaryNav.map((item) => (
+                <SidebarMenuItem key={item.href}>
+                  <SidebarMenuButton
+                    isActive={isActive(item.href)}
+                    tooltip={item.title}
+                    render={
+                      <Link
+                        href={item.href}
+                        onClick={closeMobileSidebar}
+                      />
+                    }
+                  >
+                    <item.icon />
+                    <span>{item.title}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+
+        {isAdmin && (
+          <SidebarGroup>
+            <SidebarGroupLabel>Administração</SidebarGroupLabel>
+
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={isActive("/admin")}
+                    tooltip="Gerenciar categorias"
+                    render={
+                      <Link
+                        href="/admin/categories"
+                        onClick={closeMobileSidebar}
+                      />
+                    }
+                  >
+                    <ShieldCheck />
+                    <span>Categorias</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
       </SidebarContent>
 
       <SidebarFooter>
         <SidebarSeparator />
 
         <SidebarMenu>
-          {secondaryNav.map((item) => {
-            const isActive = pathname === item.href;
-
-            return (
-              <SidebarMenuItem key={item.href}>
-                <SidebarMenuButton
-                  isActive={isActive}
-                  tooltip={item.title}
-                  render={
-                    <Link
-                      href={item.href}
-                      onClick={closeMobileSidebar}
-                    />
-                  }
-                >
-                  <item.icon />
-                  <span>{item.title}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            );
-          })}
+          {secondaryNav.map((item) => (
+            <SidebarMenuItem key={item.href}>
+              <SidebarMenuButton
+                isActive={isActive(item.href)}
+                tooltip={item.title}
+                render={
+                  <Link
+                    href={item.href}
+                    onClick={closeMobileSidebar}
+                  />
+                }
+              >
+                <item.icon />
+                <span>{item.title}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
 
           <SidebarMenuItem>
             <DropdownMenu>
@@ -146,7 +171,7 @@ export function AppSidebar() {
                 <Avatar className="size-6 rounded-md">
                   <AvatarFallback className="rounded-md">
                     {userInitial}
-                </AvatarFallback>
+                  </AvatarFallback>
                 </Avatar>
 
                 <div className="grid flex-1 text-left leading-tight">
