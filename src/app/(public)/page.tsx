@@ -21,19 +21,27 @@ export default function HomePage() {
 
         <div className="mt-8 flex flex-wrap gap-3">
           <Button
-  nativeButton={false}
-  render={<Link href="/login" />}
->
-  Entrar
-</Button>
+            nativeButton={false}
+            render={<Link href="/login" />}
+          >
+            Entrar
+          </Button>
 
-<Button
-  nativeButton={false}
-  variant="outline"
-  render={<Link href="/register" />}
->
-  Criar conta
-</Button>
+          <Button
+            nativeButton={false}
+            variant="outline"
+            render={<Link href="/register" />}
+          >
+            Criar conta
+          </Button>
+
+          <Button
+            nativeButton={false}
+            variant="ghost"
+            render={<Link href="/templates" />}
+          >
+            Ver modelos
+          </Button>
         </div>
       </div>
     </main>

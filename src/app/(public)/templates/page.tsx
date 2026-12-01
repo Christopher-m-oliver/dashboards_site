@@ -1,3 +1,6 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { headers } from "next/headers";
 import {
   BookOpen,
   Dumbbell,
@@ -6,7 +9,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { AppShell } from "@/components/layout/app-shell";
+import { PublicHeader } from "@/components/layout/public-header";
 import { UseTemplateButton } from "@/components/dashboard/use-template-button";
+import { Button } from "@/components/ui/button";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { cn } from "@/lib/utils";
 import { categoryStyles } from "@/lib/category-styles";
 import { formatNumber } from "@/lib/format";
@@ -15,6 +23,12 @@ import {
   dashboardTemplates,
   type TemplateMetric,
 } from "@/data/templates";
+
+export const metadata: Metadata = {
+  title: "Modelos | Dashboards",
+  description:
+    "Explore modelos prontos de dashboards para fitness, finanças, produtividade e estudos.",
+};
 
 const icons: Record<string, LucideIcon> = {
   fitness: Dumbbell,
@@ -39,7 +53,32 @@ function metricDetail(metric: TemplateMetric) {
   return parts.join(" · ");
 }
 
-export default function TemplatesPage() {
+async function getViewer() {
+  const session = await auth.api.getSession({
+    headers: await headers(),
+  });
+
+  if (!session) {
+    return null;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { role: true },
+  });
+
+  if (!user) {
+    return null;
+  }
+
+  return { isAdmin: user.role === "ADMIN" };
+}
+
+function TemplateLibrary({
+  authenticated,
+}: {
+  authenticated: boolean;
+}) {
   return (
     <div className="mx-auto flex w-full max-w-360 flex-col gap-7">
       <header className="border-b border-border pb-5">
@@ -106,11 +145,52 @@ export default function TemplatesPage() {
                 </div>
               </div>
 
-              <UseTemplateButton templateId={template.id} />
+              {authenticated ? (
+                <UseTemplateButton templateId={template.id} />
+              ) : (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <Button
+                    nativeButton={false}
+                    variant="outline"
+                    render={<Link href="/register" />}
+                  >
+                    Criar conta para usar este modelo
+                  </Button>
+
+                  <Link
+                    href="/login"
+                    className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    Já tenho conta
+                  </Link>
+                </div>
+              )}
             </article>
           );
         })}
       </div>
+    </div>
+  );
+}
+
+export default async function TemplatesPage() {
+  const viewer = await getViewer();
+
+  if (viewer) {
+    return (
+      <AppShell isAdmin={viewer.isAdmin}>
+        <TemplateLibrary authenticated />
+      </AppShell>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      <PublicHeader />
+
+      <main className="p-4">
+        <TemplateLibrary authenticated={false} />
+      </main>
     </div>
   );
 }
