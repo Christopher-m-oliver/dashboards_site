@@ -10,7 +10,7 @@ const WIDTH = 640;
 const HEIGHT = 176;
 
 const PADDING_LEFT = 54;
-const PADDING_RIGHT = 12;
+const PADDING_RIGHT = 28;
 const PADDING_TOP = 16;
 const PADDING_BOTTOM = 4;
 
@@ -88,6 +88,8 @@ export function EntriesChart({
 
   const labelEvery = Math.max(1, Math.ceil(data.length / 8));
 
+  const lineEnd = WIDTH - PADDING_RIGHT + 12;
+
   return (
     <div className="overflow-x-auto">
       <svg
@@ -104,7 +106,7 @@ export function EntriesChart({
             <g key={`${value}-${index}`}>
               <line
                 x1={PADDING_LEFT}
-                x2={WIDTH - PADDING_RIGHT}
+                x2={lineEnd}
                 y1={y}
                 y2={y}
                 className="stroke-border"
@@ -127,7 +129,7 @@ export function EntriesChart({
           <>
             <line
               x1={PADDING_LEFT}
-              x2={WIDTH - PADDING_RIGHT}
+              x2={lineEnd}
               y1={goalY}
               y2={goalY}
               className="stroke-muted-foreground"
@@ -136,7 +138,7 @@ export function EntriesChart({
             />
 
             <text
-              x={WIDTH - PADDING_RIGHT}
+              x={lineEnd}
               y={goalY - 6}
               textAnchor="end"
               className="fill-muted-foreground font-mono text-[11px]"
