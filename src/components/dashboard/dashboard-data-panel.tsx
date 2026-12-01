@@ -45,7 +45,7 @@ const valueTypeOptions: { value: MetricValueType; label: string }[] = [
 ];
 
 const selectClass =
-  "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 function parseNumber(raw: string) {
   const text = raw.trim().replace(/\s/g, "");
@@ -147,9 +147,12 @@ function GoalField({
   }
 
   return (
-    <div className="grid gap-1.5">
+    <div className="grid w-full gap-1.5 sm:w-auto">
       <div className="flex items-center gap-2">
-        <label htmlFor={`goal-${metric.id}`} className="label-caps">
+        <label
+          htmlFor={`goal-${metric.id}`}
+          className="label-caps shrink-0"
+        >
           Meta
         </label>
 
@@ -159,11 +162,11 @@ function GoalField({
           onChange={(event) => setValue(event.target.value)}
           inputMode="decimal"
           placeholder="Sem meta"
-          className="w-24"
+          className="min-w-0 flex-1 sm:w-24 sm:flex-none"
         />
 
         {symbol ? (
-          <span className="font-mono text-xs text-muted-foreground">
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">
             {symbol}
           </span>
         ) : null}
@@ -171,6 +174,7 @@ function GoalField({
         <Button
           type="button"
           variant="outline"
+          className="shrink-0"
           onClick={handleSave}
           disabled={!canSave}
         >
@@ -319,7 +323,7 @@ export function DashboardDataPanel({
 
   const metricsSection = (
     <section className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex items-center justify-between gap-4 border-b border-border px-4 py-3">
+      <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div>
           <h2 className="text-sm font-medium text-foreground">
             Métricas
@@ -334,6 +338,7 @@ export function DashboardDataPanel({
           <Button
             type="button"
             variant="outline"
+            className="w-full sm:w-auto"
             onClick={() => {
               if (showMetricForm) {
                 resetMetricForm();
@@ -463,7 +468,11 @@ export function DashboardDataPanel({
             </select>
           </div>
 
-          <Button type="submit" disabled={!canCreateMetric}>
+          <Button
+            type="submit"
+            className="w-full md:w-auto"
+            disabled={!canCreateMetric}
+          >
             <Plus className="size-4" />
             {metricPending ? "Criando..." : "Criar métrica"}
           </Button>
@@ -563,7 +572,11 @@ export function DashboardDataPanel({
             />
           </div>
 
-          <Button type="submit" disabled={!canCreateEntry}>
+          <Button
+            type="submit"
+            className="w-full md:w-auto"
+            disabled={!canCreateEntry}
+          >
             <Plus className="size-4" />
             {entryPending ? "Salvando..." : "Registrar"}
           </Button>
