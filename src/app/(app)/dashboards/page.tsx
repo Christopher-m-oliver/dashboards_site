@@ -7,10 +7,8 @@ import { Button } from "@/components/ui/button";
 import { auth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { categoryStyles } from "@/lib/category-styles";
-import {
-  formatNumber,
-  formatRelativeTime,
-} from "@/lib/format";
+import { formatRelativeTime } from "@/lib/format";
+import { formatMetricText } from "@/lib/metric-format";
 import { getUserDashboards } from "@/services/dashboard.service";
 import type { CategoryKey } from "@/data/overview-mock";
 
@@ -29,20 +27,11 @@ function getStat(dashboard: DashboardRow) {
 
   const value = Number(metric.entries[0].value);
 
-  if (metric.valueType === "CURRENCY") {
-    return formatNumber(value, {
-      style: "currency",
-      currency: "BRL",
-    });
-  }
-
-  if (metric.valueType === "PERCENTAGE") {
-    return `${formatNumber(value)}%`;
-  }
-
-  const formatted = formatNumber(value);
-
-  return metric.unit ? `${formatted} ${metric.unit}` : formatted;
+  return formatMetricText(
+    value,
+    metric.valueType,
+    metric.unit
+  );
 }
 
 export default async function DashboardsPage() {
