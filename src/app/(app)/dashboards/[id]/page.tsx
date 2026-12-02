@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
   Database,
   Minus,
   Pencil,
@@ -12,15 +13,23 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { EntriesChart } from "@/components/charts/entries-chart";
+import {
+  GoalProgress,
+  goalPeriodLabels,
+} from "@/components/dashboard/goal-progress";
 import { auth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { categoryStyles } from "@/lib/category-styles";
 import { formatRelativeTime } from "@/lib/format";
 import {
+  computeMetricProgress,
+  periodScopeLabel,
+} from "@/lib/goal-progress";
+import { buildMetricSeries } from "@/lib/metric-series";
+import {
   formatMetricDelta,
   formatMetricText,
   formatMetricValue,
-  formatShortDate,
 } from "@/lib/metric-format";
 import { getDashboardById } from "@/services/dashboard.service";
 import type { CategoryKey } from "@/lib/category-key";
@@ -55,36 +64,58 @@ export default async function DashboardDetailPage({
 
   const dotClass = categoryStyle?.dot ?? "bg-muted-foreground";
 
-  const readings = dashboard.metrics.map((metric) => {
+  const orderedMetrics = [...dashboard.metrics].sort(
+    (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
+  );
+
+  const readings = orderedMetrics.map((metric) => {
     const entries = metric.entries.map((entry) => ({
       value: Number(entry.value),
       recordedAt: entry.recordedAt,
     }));
 
+    const target = metric.goal ? Number(metric.goal.targetValue) : null;
+    const period = metric.goal?.period ?? "TOTAL";
+
+    const progress = computeMetricProgress({
+      entries,
+      aggregation: metric.aggregation,
+      period,
+      target,
+    });
+
+    const series = buildMetricSeries({
+      entries,
+      aggregation: metric.aggregation,
+      progress,
+    });
+
     const latest = entries[0];
     const previous = entries[1];
-    const target = metric.goal ? Number(metric.goal.targetValue) : null;
 
-    const diff =
-      latest && previous
-        ? Math.round((latest.value - previous.value) * 100) / 100
-        : null;
+    const shown =
+      entries.length === 0
+        ? null
+        : (progress.value ??
+          (metric.aggregation === "SUM" ? 0 : null));
 
-    const chartData = entries
-      .slice(0, 30)
-      .reverse()
-      .map((entry) => ({
-        label: formatShortDate(entry.recordedAt),
-        value: entry.value,
-      }));
+    const delta =
+      metric.aggregation === "SUM"
+        ? (latest?.value ?? null)
+        : latest && previous
+          ? Math.round((latest.value - previous.value) * 100) / 100
+          : null;
 
     return {
       metric,
       entries,
-      latest,
       target,
-      diff,
-      chartData,
+      period,
+      progress,
+      series,
+      shown,
+      delta,
+      hasPrevious: Boolean(previous),
     };
   });
 
@@ -180,38 +211,43 @@ export default async function DashboardDetailPage({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {readings.map(
-                ({ metric, latest, target, diff }) => {
-                  const formatted = latest
-                    ? formatMetricValue(
-                        latest.value,
-                        metric.valueType,
-                        metric.unit
-                      )
-                    : null;
-
-                  const DeltaIcon =
-                    diff === null || diff === 0
-                      ? Minus
-                      : diff > 0
-                        ? TrendingUp
-                        : TrendingDown;
-
-                  const percent =
-                    latest && target && target > 0
-                      ? Math.min(
-                          100,
-                          Math.round((latest.value / target) * 100)
+                ({
+                  metric,
+                  entries,
+                  progress,
+                  shown,
+                  delta,
+                  hasPrevious,
+                }) => {
+                  const formatted =
+                    shown !== null
+                      ? formatMetricValue(
+                          shown,
+                          metric.valueType,
+                          metric.unit
                         )
                       : null;
 
+                  const DeltaIcon =
+                    delta === null || delta === 0
+                      ? Minus
+                      : delta > 0
+                        ? TrendingUp
+                        : TrendingDown;
+
                   return (
-                    <div
+                    <Link
                       key={metric.id}
-                      className="flex min-w-0 flex-col justify-between gap-5 rounded-lg border border-border bg-card p-4"
+                      href={`/dashboards/${id}/data?metric=${metric.id}`}
+                      className="group flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-card p-4 transition-colors hover:bg-secondary/40"
                     >
-                      <span className="label-caps truncate">
-                        {metric.name}
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="label-caps truncate">
+                          {metric.name}
+                        </span>
+
+                        <ArrowRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                      </div>
 
                       <div>
                         {formatted ? (
@@ -232,14 +268,38 @@ export default async function DashboardDetailPage({
                           </p>
                         )}
 
-                        <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-                          {latest && diff !== null ? (
+                        <p className="mt-1.5 text-[11px] text-muted-foreground">
+                          {periodScopeLabel(
+                            progress.period,
+                            metric.aggregation
+                          )}
+                        </p>
+
+                        <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                          {entries.length === 0 ? (
+                            <span>Sem registros</span>
+                          ) : metric.aggregation === "SUM" &&
+                            delta !== null ? (
                             <>
                               <DeltaIcon className="size-3.5 shrink-0" />
 
                               <span className="font-mono font-medium tabular-nums text-foreground">
                                 {formatMetricDelta(
-                                  diff,
+                                  delta,
+                                  metric.valueType,
+                                  metric.unit
+                                )}
+                              </span>
+
+                              <span>no último registro</span>
+                            </>
+                          ) : hasPrevious && delta !== null ? (
+                            <>
+                              <DeltaIcon className="size-3.5 shrink-0" />
+
+                              <span className="font-mono font-medium tabular-nums text-foreground">
+                                {formatMetricDelta(
+                                  delta,
                                   metric.valueType,
                                   metric.unit
                                 )}
@@ -247,37 +307,21 @@ export default async function DashboardDetailPage({
 
                               <span>desde o registro anterior</span>
                             </>
-                          ) : latest ? (
-                            <span>Primeiro registro</span>
                           ) : (
-                            <span>Sem registros</span>
+                            <span>Primeiro registro</span>
                           )}
                         </p>
-
-                        {percent !== null && target !== null ? (
-                          <div className="mt-3">
-                            <div className="mb-1.5 flex items-baseline justify-between gap-2 font-mono text-[11px] tabular-nums text-muted-foreground">
-                              <span>{percent}% da meta</span>
-
-                              <span>
-                                {formatMetricText(
-                                  target,
-                                  metric.valueType,
-                                  metric.unit
-                                )}
-                              </span>
-                            </div>
-
-                            <div className="h-1 w-full bg-secondary">
-                              <div
-                                className={cn("h-full", dotClass)}
-                                style={{ width: `${percent}%` }}
-                              />
-                            </div>
-                          </div>
-                        ) : null}
                       </div>
-                    </div>
+
+                      <div className="mt-auto pt-1">
+                        <GoalProgress
+                          progress={progress}
+                          valueType={metric.valueType}
+                          unit={metric.unit}
+                          accentClass={dotClass}
+                        />
+                      </div>
+                    </Link>
                   );
                 }
               )}
@@ -293,7 +337,7 @@ export default async function DashboardDetailPage({
             </h2>
 
             {readings.map(
-              ({ metric, entries, target, chartData }) => (
+              ({ metric, entries, target, period, series }) => (
                 <div
                   key={metric.id}
                   className="overflow-hidden rounded-lg border border-border bg-card"
@@ -305,6 +349,8 @@ export default async function DashboardDetailPage({
                       </h3>
 
                       <p className="mt-0.5 text-xs text-muted-foreground">
+                        {series.title}
+                        <span className="mx-1.5 text-border">/</span>
                         {entries.length}{" "}
                         {entries.length === 1
                           ? "registro"
@@ -322,26 +368,28 @@ export default async function DashboardDetailPage({
                           )}
                         </p>
 
-                        <p className="label-caps">meta</p>
+                        <p className="label-caps">
+                          {goalPeriodLabels[period]}
+                        </p>
                       </div>
                     ) : null}
                   </div>
 
-                  {chartData.length >= 2 ? (
+                  {series.points.length >= 2 ? (
                     <div className="px-4 pb-3 pt-5">
                       <EntriesChart
-                        data={chartData}
-                        goal={target}
+                        data={series.points}
+                        goal={series.goal}
                         color={color}
-                        ariaLabel={`Evolução de ${metric.name}`}
+                        ariaLabel={`${series.title} de ${metric.name}`}
                         className="h-48 w-full sm:h-56"
                       />
                     </div>
                   ) : (
                     <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-                      {chartData.length === 0
+                      {entries.length === 0
                         ? "Nenhum registro ainda."
-                        : "Adicione ao menos dois registros para ver a evolução."}
+                        : "Ainda não há pontos suficientes para o gráfico."}
                     </p>
                   )}
                 </div>
