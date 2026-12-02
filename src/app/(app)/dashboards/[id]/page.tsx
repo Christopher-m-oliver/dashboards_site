@@ -23,7 +23,7 @@ import {
   formatShortDate,
 } from "@/lib/metric-format";
 import { getDashboardById } from "@/services/dashboard.service";
-import type { CategoryKey } from "@/data/overview-mock";
+import type { CategoryKey } from "@/lib/category-key";
 
 export default async function DashboardDetailPage({
   params,

@@ -10,7 +10,7 @@ import { categoryStyles } from "@/lib/category-styles";
 import { formatRelativeTime } from "@/lib/format";
 import { formatMetricText } from "@/lib/metric-format";
 import { getUserDashboards } from "@/services/dashboard.service";
-import type { CategoryKey } from "@/data/overview-mock";
+import type { CategoryKey } from "@/lib/category-key";
 
 type DashboardRow = Awaited<
   ReturnType<typeof getUserDashboards>

@@ -22,7 +22,7 @@ import {
   getUserMetricAnalytics,
   listUserMetrics,
 } from "@/services/analytics.service";
-import type { CategoryKey } from "@/data/overview-mock";
+import type { CategoryKey } from "@/lib/category-key";
 
 const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",

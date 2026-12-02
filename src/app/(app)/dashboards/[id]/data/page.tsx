@@ -12,7 +12,7 @@ import { auth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { categoryStyles } from "@/lib/category-styles";
 import { getDashboardById } from "@/services/dashboard.service";
-import type { CategoryKey } from "@/data/overview-mock";
+import type { CategoryKey } from "@/lib/category-key";
 
 export default async function DashboardDataPage({
   params,

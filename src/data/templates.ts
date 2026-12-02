@@ -1,4 +1,4 @@
-import type { CategoryKey } from "@/data/overview-mock";
+import type { CategoryKey } from "@/lib/category-key";
 
 export interface TemplateMetric {
   name: string;
