@@ -19,6 +19,18 @@ enum MetricValueType {
   DURATION
 }
 
+enum MetricAggregation {
+  LATEST
+  SUM
+}
+
+enum GoalPeriod {
+  TOTAL
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
 model User {
   id           String  @id @default(cuid())
   name         String
@@ -69,10 +81,11 @@ model Dashboard {
 }
 
 model Metric {
-  id        String          @id @default(cuid())
-  name      String
-  unit      String?
-  valueType MetricValueType @default(NUMBER)
+  id          String            @id @default(cuid())
+  name        String
+  unit        String?
+  valueType   MetricValueType   @default(NUMBER)
+  aggregation MetricAggregation @default(LATEST)
 
   dashboardId String
   dashboard   Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
@@ -104,8 +117,9 @@ model MetricEntry {
 }
 
 model Goal {
-  id          String  @id @default(cuid())
-  targetValue Decimal @db.Decimal(18, 4)
+  id          String     @id @default(cuid())
+  targetValue Decimal    @db.Decimal(18, 4)
+  period      GoalPeriod @default(TOTAL)
 
   metricId String @unique
   metric   Metric @relation(fields: [metricId], references: [id], onDelete: Cascade)
