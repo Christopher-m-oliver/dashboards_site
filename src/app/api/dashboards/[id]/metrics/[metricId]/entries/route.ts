@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
+import { isValidEntryDateString } from "@/lib/entry-date";
 import {
   createMetricEntry,
   getMetricEntries,
@@ -110,7 +111,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     if (
       input.recordedAt !== undefined &&
       (typeof input.recordedAt !== "string" ||
-        !Number.isFinite(Date.parse(input.recordedAt)))
+        !isValidEntryDateString(input.recordedAt))
     ) {
       return NextResponse.json(
         { error: "Invalid recordedAt date." },
