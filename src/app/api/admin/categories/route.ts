@@ -1,4 +1,3 @@
-
 import { Prisma } from "@/generated/prisma/client";
 
 import { getAdminAccess } from "@/lib/admin-auth";
@@ -96,6 +95,16 @@ export async function POST(request: Request) {
     ) {
       return Response.json(
         { error: "Invalid category name." },
+        { status: 400 },
+      );
+    }
+
+    if (
+      error instanceof Error &&
+      error.message === "CATEGORY_NAME_TOO_LONG"
+    ) {
+      return Response.json(
+        { error: "Category name must have at most 50 characters." },
         { status: 400 },
       );
     }

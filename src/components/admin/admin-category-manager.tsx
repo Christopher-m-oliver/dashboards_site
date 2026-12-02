@@ -249,7 +249,7 @@ export function AdminCategoryManager() {
 
           <p className="mt-1 text-sm text-[#8A8F9C]">
             {editingId
-              ? "Altere o nome da categoria. O slug será atualizado automaticamente."
+              ? "Altere o nome da categoria. O identificador (slug) permanece o mesmo."
               : "Crie categorias para organizar os dashboards dos usuários."}
           </p>
         </div>

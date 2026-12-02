@@ -1,4 +1,3 @@
-
 import { Prisma } from "@/generated/prisma/client";
 
 import { getAdminAccess } from "@/lib/admin-auth";
@@ -70,6 +69,36 @@ export async function PATCH(
     }
 
     if (
+      error instanceof Error &&
+      error.message === "CATEGORY_NAME_TOO_LONG"
+    ) {
+      return Response.json(
+        { error: "Category name must have at most 50 characters." },
+        { status: 400 },
+      );
+    }
+
+    if (
+      error instanceof Error &&
+      error.message === "CATEGORY_NAME_CONFLICT"
+    ) {
+      return Response.json(
+        { error: "A category with this name already exists." },
+        { status: 409 },
+      );
+    }
+
+    if (
+      error instanceof Error &&
+      error.message === "CATEGORY_NOT_FOUND"
+    ) {
+      return Response.json(
+        { error: "Category not found." },
+        { status: 404 },
+      );
+    }
+
+    if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
@@ -99,7 +128,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  request: Request,
+  _request: Request,
   context: RouteContext,
 ) {
   try {
@@ -118,6 +147,26 @@ export async function DELETE(
 
     return Response.json({ success: true });
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "CATEGORY_NOT_FOUND"
+    ) {
+      return Response.json(
+        { error: "Category not found." },
+        { status: 404 },
+      );
+    }
+
+    if (
+      error instanceof Error &&
+      error.message === "CATEGORY_IN_USE"
+    ) {
+      return Response.json(
+        { error: "Category has linked dashboards." },
+        { status: 409 },
+      );
+    }
+
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2025"
