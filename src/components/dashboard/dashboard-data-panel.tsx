@@ -1,12 +1,23 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, X } from "lucide-react";
+import { Pencil, Plus, Trash2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import {
+  formatBrazilianDate,
+  maskBrazilianDate,
+  parseBrazilianDate,
+} from "@/lib/entry-date";
+import {
+  aggregationOptions,
+  goalPeriodOptions,
+  type GoalPeriod,
+  type MetricAggregation,
+} from "@/lib/goal-progress";
 import {
   displayUnit,
   formatMetricText,
@@ -19,7 +30,9 @@ export interface PanelMetric {
   name: string;
   unit: string | null;
   valueType: MetricValueType;
+  aggregation: MetricAggregation;
   goal: number | null;
+  goalPeriod: GoalPeriod | null;
 }
 
 export interface PanelEntry {
@@ -35,6 +48,7 @@ interface DashboardDataPanelProps {
   metrics: PanelMetric[];
   entries: PanelEntry[];
   accentClass?: string;
+  initialMetricId?: string;
 }
 
 const valueTypeOptions: { value: MetricValueType; label: string }[] = [
@@ -44,8 +58,14 @@ const valueTypeOptions: { value: MetricValueType; label: string }[] = [
   { value: "DURATION", label: "Duração" },
 ];
 
+const requestErrors: Record<number, string> = {
+  400: "Dados inválidos. Confira os valores informados.",
+  401: "Sessão expirada. Entre novamente.",
+  404: "Item não encontrado.",
+};
+
 const selectClass =
-  "h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50";
 
 function parseNumber(raw: string) {
   const text = raw.trim().replace(/\s/g, "");
@@ -67,119 +87,228 @@ function parseNumber(raw: string) {
   return Number.isFinite(value) ? value : null;
 }
 
-function formatDate(iso: string) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    timeZone: "America/Sao_Paulo",
-  }).format(new Date(iso));
-}
-
 async function request(
   url: string,
   method: string,
-  body: unknown
+  body?: unknown
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     const response = await fetch(url, {
       method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      ...(body !== undefined && {
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
     });
 
     if (response.ok) {
       return { ok: true };
     }
 
-    const payload = await response.json().catch(() => null);
-
     return {
       ok: false,
-      error: payload?.error ?? "Não foi possível concluir a operação.",
+      error:
+        requestErrors[response.status] ??
+        "Não foi possível concluir a operação.",
     };
   } catch {
     return { ok: false, error: "Falha de conexão. Tente novamente." };
   }
 }
 
-function GoalField({
+type RowAction = "aggregation" | "goal" | "remove" | "delete";
+
+function MetricRow({
   dashboardId,
   metric,
+  accentClass,
 }: {
   dashboardId: string;
   metric: PanelMetric;
+  accentClass: string;
 }) {
   const router = useRouter();
 
-  const [value, setValue] = useState(
+  const [goalValue, setGoalValue] = useState(
     metric.goal !== null ? String(metric.goal).replace(".", ",") : ""
   );
-  const [pending, setPending] = useState(false);
+  const [goalPeriod, setGoalPeriod] = useState<GoalPeriod>(
+    metric.goalPeriod ?? "TOTAL"
+  );
+  const [pending, setPending] = useState<RowAction | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const parsed = parseNumber(value);
-  const canSave = parsed !== null && parsed !== metric.goal && !pending;
+  const parsed = parseNumber(goalValue);
+  const unchanged =
+    parsed === metric.goal &&
+    goalPeriod === (metric.goalPeriod ?? "TOTAL");
+  const canSaveGoal =
+    parsed !== null && parsed > 0 && !unchanged && pending === null;
   const symbol = unitSymbol(metric.valueType, metric.unit, parsed ?? 2);
+  const unit = displayUnit(metric.unit);
+  const base = `/api/dashboards/${dashboardId}/metrics/${metric.id}`;
 
-  async function handleSave() {
-    if (parsed === null) {
-      return;
-    }
-
-    setPending(true);
+  async function run(
+    kind: RowAction,
+    action: () => Promise<{ ok: boolean; error?: string }>
+  ) {
+    setPending(kind);
     setError(null);
 
-    const result = await request(
-      `/api/dashboards/${dashboardId}/metrics/${metric.id}/goal`,
-      "PUT",
-      { targetValue: parsed }
-    );
+    const result = await action();
 
-    setPending(false);
+    setPending(null);
 
     if (!result.ok) {
-      setError(result.error ?? "Erro ao salvar a meta.");
+      setError(result.error ?? "Não foi possível concluir a operação.");
       return;
     }
 
     router.refresh();
   }
 
+  function handleDelete() {
+    const confirmed = window.confirm(
+      `Excluir a métrica "${metric.name}", todos os seus registros e a meta? Esta ação não pode ser desfeita.`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    void run("delete", () => request(base, "DELETE"));
+  }
+
   return (
-    <div className="grid w-full gap-1.5 sm:w-auto">
-      <div className="flex items-center gap-2">
-        <label
-          htmlFor={`goal-${metric.id}`}
-          className="label-caps shrink-0"
+    <div className="grid gap-3 px-4 py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+            <span className={cn("size-1.5 shrink-0", accentClass)} />
+
+            <span className="truncate">{metric.name}</span>
+          </p>
+
+          <p className="mt-0.5 pl-3.5 font-mono text-[11px] text-muted-foreground">
+            {valueTypeOptions.find(
+              (option) => option.value === metric.valueType
+            )?.label ?? metric.valueType}
+            {unit ? ` · ${unit}` : ""}
+          </p>
+        </div>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Excluir métrica ${metric.name}`}
+          onClick={handleDelete}
+          disabled={pending !== null}
         >
-          Meta
-        </label>
+          <Trash2 className="size-4" />
+        </Button>
+      </div>
 
-        <Input
-          id={`goal-${metric.id}`}
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          inputMode="decimal"
-          placeholder="Sem meta"
-          className="min-w-0 flex-1 sm:w-24 sm:flex-none"
-        />
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="grid gap-1.5">
+          <label htmlFor={`agg-${metric.id}`} className="label-caps">
+            Acumulação
+          </label>
 
-        {symbol ? (
-          <span className="shrink-0 font-mono text-xs text-muted-foreground">
-            {symbol}
-          </span>
-        ) : null}
+          <select
+            id={`agg-${metric.id}`}
+            value={metric.aggregation}
+            disabled={pending !== null}
+            onChange={(event) =>
+              void run("aggregation", () =>
+                request(base, "PATCH", {
+                  aggregation: event.target.value,
+                })
+              )
+            }
+            className={cn(selectClass, "w-48")}
+          >
+            {aggregationOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid gap-1.5">
+          <label htmlFor={`goal-${metric.id}`} className="label-caps">
+            Meta
+          </label>
+
+          <div className="flex items-center gap-2">
+            <Input
+              id={`goal-${metric.id}`}
+              value={goalValue}
+              onChange={(event) => setGoalValue(event.target.value)}
+              inputMode="decimal"
+              placeholder="Sem meta"
+              className="w-24"
+            />
+
+            {symbol ? (
+              <span className="font-mono text-xs text-muted-foreground">
+                {symbol}
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="grid gap-1.5">
+          <label htmlFor={`period-${metric.id}`} className="label-caps">
+            Período da meta
+          </label>
+
+          <select
+            id={`period-${metric.id}`}
+            value={goalPeriod}
+            disabled={pending !== null}
+            onChange={(event) =>
+              setGoalPeriod(event.target.value as GoalPeriod)
+            }
+            className={cn(selectClass, "w-44")}
+          >
+            {goalPeriodOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
 
         <Button
           type="button"
           variant="outline"
-          className="shrink-0"
-          onClick={handleSave}
-          disabled={!canSave}
+          disabled={!canSaveGoal}
+          onClick={() =>
+            void run("goal", () =>
+              request(`${base}/goal`, "PUT", {
+                targetValue: parsed,
+                period: goalPeriod,
+              })
+            )
+          }
         >
-          {pending ? "Salvando..." : "Salvar"}
+          {pending === "goal" ? "Salvando..." : "Salvar meta"}
         </Button>
+
+        {metric.goal !== null ? (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={pending !== null}
+            onClick={() =>
+              void run("remove", () => request(`${base}/goal`, "DELETE"))
+            }
+          >
+            {pending === "remove" ? "Removendo..." : "Remover meta"}
+          </Button>
+        ) : null}
       </div>
 
       {error ? (
@@ -196,6 +325,7 @@ export function DashboardDataPanel({
   metrics,
   entries,
   accentClass = "bg-muted-foreground",
+  initialMetricId,
 }: DashboardDataPanelProps) {
   const router = useRouter();
 
@@ -204,15 +334,26 @@ export function DashboardDataPanel({
   const [metricUnit, setMetricUnit] = useState("");
   const [metricType, setMetricType] =
     useState<MetricValueType>("NUMBER");
+  const [metricAggregation, setMetricAggregation] =
+    useState<MetricAggregation>("LATEST");
   const [metricPending, setMetricPending] = useState(false);
   const [metricError, setMetricError] = useState<string | null>(null);
 
-  const [entryMetricId, setEntryMetricId] = useState("");
+  const [entryMetricId, setEntryMetricId] = useState(
+    initialMetricId ?? ""
+  );
   const [entryValue, setEntryValue] = useState("");
   const [entryDate, setEntryDate] = useState("");
   const [entryPending, setEntryPending] = useState(false);
   const [entryError, setEntryError] = useState<string | null>(null);
   const [entrySaved, setEntrySaved] = useState(false);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editPending, setEditPending] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const metricsById = new Map(
     metrics.map((metric) => [metric.id, metric])
@@ -224,15 +365,18 @@ export function DashboardDataPanel({
 
   const selectedMetric = metricsById.get(selectedMetricId);
 
+  const parsedValue = parseNumber(entryValue);
+  const parsedEntryDate =
+    entryDate === "" ? null : parseBrazilianDate(entryDate);
+  const entryDateInvalid = entryDate !== "" && parsedEntryDate === null;
+
   const selectedSymbol = selectedMetric
     ? unitSymbol(
         selectedMetric.valueType,
         selectedMetric.unit,
-        parseNumber(entryValue) ?? 2
+        parsedValue ?? 2
       )
     : null;
-
-  const parsedValue = parseNumber(entryValue);
 
   const metricFormOpen = showMetricForm || metrics.length === 0;
 
@@ -242,12 +386,14 @@ export function DashboardDataPanel({
   const canCreateEntry =
     selectedMetricId.length > 0 &&
     parsedValue !== null &&
+    !entryDateInvalid &&
     !entryPending;
 
   function resetMetricForm() {
     setMetricName("");
     setMetricUnit("");
     setMetricType("NUMBER");
+    setMetricAggregation("LATEST");
     setMetricError(null);
   }
 
@@ -268,6 +414,7 @@ export function DashboardDataPanel({
         name: metricName.trim(),
         unit: metricUnit.trim() || null,
         valueType: metricType,
+        aggregation: metricAggregation,
       }
     );
 
@@ -300,10 +447,8 @@ export function DashboardDataPanel({
       {
         value: parsedValue,
         source: "manual",
-        ...(entryDate && {
-          recordedAt: new Date(
-            `${entryDate}T12:00:00-03:00`
-          ).toISOString(),
+        ...(parsedEntryDate && {
+          recordedAt: parsedEntryDate.toISOString(),
         }),
       }
     );
@@ -321,6 +466,185 @@ export function DashboardDataPanel({
     router.refresh();
   }
 
+  function startEdit(entry: PanelEntry) {
+    setEditingId(entry.id);
+    setEditValue(String(entry.value).replace(".", ","));
+    setEditDate(formatBrazilianDate(entry.recordedAt));
+    setEditError(null);
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setEditError(null);
+  }
+
+  async function saveEdit(entry: PanelEntry) {
+    const value = parseNumber(editValue);
+    const dateChanged = editDate !== formatBrazilianDate(entry.recordedAt);
+    const date = dateChanged ? parseBrazilianDate(editDate) : null;
+
+    if (value === null || (dateChanged && date === null)) {
+      setEditError(
+        "Informe um valor numérico e uma data válida (dd/mm/aaaa, a partir de 2000 até hoje)."
+      );
+      return;
+    }
+
+    setEditPending(true);
+    setEditError(null);
+
+    const result = await request(
+      `/api/dashboards/${dashboardId}/metrics/${entry.metricId}/entries/${entry.id}`,
+      "PATCH",
+      {
+        value,
+        ...(date && { recordedAt: date.toISOString() }),
+      }
+    );
+
+    setEditPending(false);
+
+    if (!result.ok) {
+      setEditError(result.error ?? "Erro ao salvar o registro.");
+      return;
+    }
+
+    setEditingId(null);
+    router.refresh();
+  }
+
+  async function deleteEntry(entry: PanelEntry) {
+    const confirmed = window.confirm(
+      "Excluir este registro? Esta ação não pode ser desfeita."
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setDeletingId(entry.id);
+
+    const result = await request(
+      `/api/dashboards/${dashboardId}/metrics/${entry.metricId}/entries/${entry.id}`,
+      "DELETE"
+    );
+
+    setDeletingId(null);
+
+    if (!result.ok) {
+      window.alert(result.error ?? "Erro ao excluir o registro.");
+      return;
+    }
+
+    if (editingId === entry.id) {
+      cancelEdit();
+    }
+
+    router.refresh();
+  }
+
+  function renderEditor(entry: PanelEntry) {
+    return (
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void saveEdit(entry);
+        }}
+        className="grid gap-3 bg-secondary/40 p-4 md:grid-cols-[1fr_1fr_auto] md:items-end"
+      >
+        <div className="grid gap-1.5">
+          <label
+            htmlFor="edit-value"
+            className="text-xs font-medium text-foreground"
+          >
+            Valor
+          </label>
+
+          <Input
+            id="edit-value"
+            value={editValue}
+            onChange={(event) => setEditValue(event.target.value)}
+            inputMode="decimal"
+          />
+        </div>
+
+        <div className="grid gap-1.5">
+          <label
+            htmlFor="edit-date"
+            className="text-xs font-medium text-foreground"
+          >
+            Data
+          </label>
+
+          <Input
+            id="edit-date"
+            value={editDate}
+            onChange={(event) =>
+              setEditDate(maskBrazilianDate(event.target.value))
+            }
+            inputMode="numeric"
+            placeholder="dd/mm/aaaa"
+            maxLength={10}
+          />
+        </div>
+
+        <div className="flex gap-2">
+          <Button type="submit" disabled={editPending}>
+            {editPending ? "Salvando..." : "Salvar"}
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={cancelEdit}
+            disabled={editPending}
+          >
+            Cancelar
+          </Button>
+        </div>
+
+        {editError ? (
+          <p
+            role="alert"
+            className="text-sm text-destructive md:col-span-3"
+          >
+            {editError}
+          </p>
+        ) : null}
+      </form>
+    );
+  }
+
+  function renderActions(entry: PanelEntry) {
+    const busy = editPending || deletingId !== null;
+
+    return (
+      <div className="flex items-center justify-end gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Editar registro"
+          onClick={() => startEdit(entry)}
+          disabled={busy}
+        >
+          <Pencil className="size-4" />
+        </Button>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Excluir registro"
+          onClick={() => void deleteEntry(entry)}
+          disabled={busy}
+        >
+          <Trash2 className="size-4" />
+        </Button>
+      </div>
+    );
+  }
+
   const metricsSection = (
     <section className="overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
@@ -330,7 +654,7 @@ export function DashboardDataPanel({
           </h2>
 
           <p className="mt-0.5 text-xs text-muted-foreground">
-            O que este dashboard acompanha, com unidade e meta.
+            O que este dashboard acompanha, como acumula e qual a meta.
           </p>
         </div>
 
@@ -364,39 +688,14 @@ export function DashboardDataPanel({
 
       {metrics.length > 0 ? (
         <div className="divide-y divide-border">
-          {metrics.map((metric) => {
-            const unit = displayUnit(metric.unit);
-
-            return (
-              <div
-                key={metric.id}
-                className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0">
-                  <p className="flex items-center gap-2 text-sm font-medium text-foreground">
-                    <span
-                      className={cn("size-1.5 shrink-0", accentClass)}
-                    />
-
-                    <span className="truncate">{metric.name}</span>
-                  </p>
-
-                  <p className="mt-0.5 pl-3.5 font-mono text-[11px] text-muted-foreground">
-                    {valueTypeOptions.find(
-                      (option) => option.value === metric.valueType
-                    )?.label ?? metric.valueType}
-                    {unit ? ` · ${unit}` : ""}
-                  </p>
-                </div>
-
-                <GoalField
-                  key={`${metric.id}-${metric.goal ?? "none"}`}
-                  dashboardId={dashboardId}
-                  metric={metric}
-                />
-              </div>
-            );
-          })}
+          {metrics.map((metric) => (
+            <MetricRow
+              key={`${metric.id}-${metric.aggregation}-${metric.goal ?? "none"}-${metric.goalPeriod ?? "none"}`}
+              dashboardId={dashboardId}
+              metric={metric}
+              accentClass={accentClass}
+            />
+          ))}
         </div>
       ) : (
         <p className="px-4 py-4 text-sm text-muted-foreground">
@@ -408,7 +707,7 @@ export function DashboardDataPanel({
       {metricFormOpen ? (
         <form
           onSubmit={handleCreateMetric}
-          className="grid gap-4 border-t border-border bg-secondary/40 p-4 md:grid-cols-[1.5fr_1fr_1fr_auto] md:items-end"
+          className="grid gap-4 border-t border-border bg-secondary/40 p-4 md:grid-cols-[1.4fr_1fr_1fr_1.2fr_auto] md:items-end"
         >
           <div className="grid gap-1.5">
             <label
@@ -468,6 +767,32 @@ export function DashboardDataPanel({
             </select>
           </div>
 
+          <div className="grid gap-1.5">
+            <label
+              htmlFor="metric-aggregation"
+              className="text-xs font-medium text-foreground"
+            >
+              Acumulação
+            </label>
+
+            <select
+              id="metric-aggregation"
+              value={metricAggregation}
+              onChange={(event) =>
+                setMetricAggregation(
+                  event.target.value as MetricAggregation
+                )
+              }
+              className={selectClass}
+            >
+              {aggregationOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <Button
             type="submit"
             className="w-full md:w-auto"
@@ -480,7 +805,7 @@ export function DashboardDataPanel({
           {metricError ? (
             <p
               role="alert"
-              className="text-sm text-destructive md:col-span-4"
+              className="text-sm text-destructive md:col-span-5"
             >
               {metricError}
             </p>
@@ -509,7 +834,7 @@ export function DashboardDataPanel({
       ) : (
         <form
           onSubmit={handleCreateEntry}
-          className="grid gap-4 p-4 md:grid-cols-[1.5fr_1fr_1fr_auto] md:items-end"
+          className="grid gap-4 p-4 md:grid-cols-[1.5fr_1fr_1fr_auto] md:items-start"
         >
           <div className="grid gap-1.5">
             <label
@@ -566,15 +891,26 @@ export function DashboardDataPanel({
 
             <Input
               id="entry-date"
-              type="date"
               value={entryDate}
-              onChange={(event) => setEntryDate(event.target.value)}
+              onChange={(event) =>
+                setEntryDate(maskBrazilianDate(event.target.value))
+              }
+              inputMode="numeric"
+              placeholder="dd/mm/aaaa"
+              maxLength={10}
+              aria-invalid={entryDateInvalid}
             />
+
+            {entryDateInvalid ? (
+              <p className="text-[11px] text-destructive">
+                Use dd/mm/aaaa, entre 01/01/2000 e hoje.
+              </p>
+            ) : null}
           </div>
 
           <Button
             type="submit"
-            className="w-full md:w-auto"
+            className="w-full md:mt-5 md:w-auto"
             disabled={!canCreateEntry}
           >
             <Plus className="size-4" />
@@ -612,7 +948,8 @@ export function DashboardDataPanel({
           </h2>
 
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Mais recentes primeiro.
+            Ordenados pela data do registro, do mais recente ao mais
+            antigo.
           </p>
         </div>
 
@@ -632,31 +969,37 @@ export function DashboardDataPanel({
               const metric = metricsById.get(entry.metricId);
 
               return (
-                <div key={entry.id} className="grid gap-2 px-4 py-3">
-                  <div className="flex items-baseline justify-between gap-4">
-                    <p className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
-                      <span
-                        className={cn("size-1.5 shrink-0", accentClass)}
-                      />
+                <div key={entry.id}>
+                  <div className="grid gap-2 px-4 py-3">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <p className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+                        <span
+                          className={cn("size-1.5 shrink-0", accentClass)}
+                        />
 
-                      <span className="truncate">
-                        {metric?.name ?? "Métrica"}
-                      </span>
-                    </p>
+                        <span className="truncate">
+                          {metric?.name ?? "Métrica"}
+                        </span>
+                      </p>
 
-                    <p className="whitespace-nowrap font-mono text-sm tabular-nums text-foreground">
-                      {formatMetricText(
-                        entry.value,
-                        metric?.valueType ?? "NUMBER",
-                        metric?.unit
-                      )}
-                    </p>
+                      <p className="whitespace-nowrap font-mono text-sm tabular-nums text-foreground">
+                        {formatMetricText(
+                          entry.value,
+                          metric?.valueType ?? "NUMBER",
+                          metric?.unit
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4 font-mono text-[11px] text-muted-foreground">
+                      <span>{formatBrazilianDate(entry.recordedAt)}</span>
+                      <span>{entry.source}</span>
+                    </div>
+
+                    {renderActions(entry)}
                   </div>
 
-                  <div className="flex items-center justify-between gap-4 font-mono text-[11px] text-muted-foreground">
-                    <span>{formatDate(entry.recordedAt)}</span>
-                    <span>{entry.source}</span>
-                  </div>
+                  {editingId === entry.id ? renderEditor(entry) : null}
                 </div>
               );
             })}
@@ -670,6 +1013,9 @@ export function DashboardDataPanel({
                   <th className="label-caps px-4 py-2.5">Métrica</th>
                   <th className="label-caps px-4 py-2.5">Valor</th>
                   <th className="label-caps px-4 py-2.5">Origem</th>
+                  <th className="label-caps px-4 py-2.5 text-right">
+                    Ações
+                  </th>
                 </tr>
               </thead>
 
@@ -678,36 +1024,50 @@ export function DashboardDataPanel({
                   const metric = metricsById.get(entry.metricId);
 
                   return (
-                    <tr key={entry.id}>
-                      <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                        {formatDate(entry.recordedAt)}
-                      </td>
+                    <Fragment key={entry.id}>
+                      <tr>
+                        <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                          {formatBrazilianDate(entry.recordedAt)}
+                        </td>
 
-                      <td className="px-4 py-3 text-foreground">
-                        <span className="flex items-center gap-2">
-                          <span
-                            className={cn(
-                              "size-1.5 shrink-0",
-                              accentClass
-                            )}
-                          />
+                        <td className="px-4 py-3 text-foreground">
+                          <span className="flex items-center gap-2">
+                            <span
+                              className={cn(
+                                "size-1.5 shrink-0",
+                                accentClass
+                              )}
+                            />
 
-                          {metric?.name ?? "Métrica"}
-                        </span>
-                      </td>
+                            {metric?.name ?? "Métrica"}
+                          </span>
+                        </td>
 
-                      <td className="px-4 py-3 font-mono tabular-nums text-foreground">
-                        {formatMetricText(
-                          entry.value,
-                          metric?.valueType ?? "NUMBER",
-                          metric?.unit
-                        )}
-                      </td>
+                        <td className="px-4 py-3 font-mono tabular-nums text-foreground">
+                          {formatMetricText(
+                            entry.value,
+                            metric?.valueType ?? "NUMBER",
+                            metric?.unit
+                          )}
+                        </td>
 
-                      <td className="px-4 py-3 text-muted-foreground">
-                        {entry.source}
-                      </td>
-                    </tr>
+                        <td className="px-4 py-3 text-muted-foreground">
+                          {entry.source}
+                        </td>
+
+                        <td className="px-4 py-2">
+                          {renderActions(entry)}
+                        </td>
+                      </tr>
+
+                      {editingId === entry.id ? (
+                        <tr>
+                          <td colSpan={5} className="p-0">
+                            {renderEditor(entry)}
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
                   );
                 })}
               </tbody>

@@ -16,10 +16,17 @@ import type { CategoryKey } from "@/lib/category-key";
 
 export default async function DashboardDataPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ metric?: string | string[] }>;
 }) {
   const { id } = await params;
+  const query = await searchParams;
+
+  const requestedMetric = Array.isArray(query.metric)
+    ? query.metric[0]
+    : query.metric;
 
   const session = await auth.api.getSession({
     headers: await headers(),
@@ -40,12 +47,18 @@ export default async function DashboardDataPage({
     ? (categoryStyles[slug]?.dot ?? "bg-muted-foreground")
     : "bg-muted-foreground";
 
-  const metrics: PanelMetric[] = dashboard.metrics.map((metric) => ({
+  const orderedMetrics = [...dashboard.metrics].sort(
+    (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
+  );
+
+  const metrics: PanelMetric[] = orderedMetrics.map((metric) => ({
     id: metric.id,
     name: metric.name,
     unit: metric.unit,
     valueType: metric.valueType,
+    aggregation: metric.aggregation,
     goal: metric.goal ? Number(metric.goal.targetValue) : null,
+    goalPeriod: metric.goal ? metric.goal.period : null,
   }));
 
   const entries: PanelEntry[] = dashboard.metrics
@@ -95,6 +108,7 @@ export default async function DashboardDataPage({
         metrics={metrics}
         entries={entries}
         accentClass={dotClass}
+        initialMetricId={requestedMetric}
       />
     </div>
   );
