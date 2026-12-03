@@ -8,15 +8,23 @@ import {
   MetricSelect,
   type MetricGroup,
 } from "@/components/analytics/metric-select";
+import {
+  GoalProgress,
+  goalPeriodLabels,
+} from "@/components/dashboard/goal-progress";
 import { Button } from "@/components/ui/button";
 import { auth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { categoryStyles } from "@/lib/category-styles";
 import { formatNumber } from "@/lib/format";
 import {
+  computeMetricProgress,
+  periodScopeLabel,
+} from "@/lib/goal-progress";
+import { buildMetricSeries } from "@/lib/metric-series";
+import {
   formatMetricDelta,
   formatMetricText,
-  formatShortDate,
 } from "@/lib/metric-format";
 import {
   getUserMetricAnalytics,
@@ -146,6 +154,7 @@ export default async function AnalyticsPage({
   }));
 
   const target = metric.goal ? Number(metric.goal.targetValue) : null;
+  const period = metric.goal?.period ?? "TOTAL";
 
   const selector = (
     <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -182,7 +191,9 @@ export default async function AnalyticsPage({
             nativeButton={false}
             variant="outline"
             render={
-              <Link href={`/dashboards/${metric.dashboard.id}/data`} />
+              <Link
+                href={`/dashboards/${metric.dashboard.id}/data?metric=${metric.id}`}
+              />
             }
           >
             <Database className="size-4" />
@@ -193,12 +204,29 @@ export default async function AnalyticsPage({
     );
   }
 
+  const progress = computeMetricProgress({
+    entries,
+    aggregation: metric.aggregation,
+    period,
+    target,
+  });
+
+  const series = buildMetricSeries({
+    entries,
+    aggregation: metric.aggregation,
+    progress,
+  });
+
   const values = entries.map((entry) => entry.value);
   const count = entries.length;
   const latest = entries[0];
   const first = entries[count - 1];
 
-  const average = values.reduce((total, value) => total + value, 0) / count;
+  const total =
+    Math.round(values.reduce((sum, value) => sum + value, 0) * 10000) /
+    10000;
+
+  const average = total / count;
 
   const highest = entries.reduce((best, entry) =>
     entry.value > best.value ? entry : best
@@ -212,18 +240,7 @@ export default async function AnalyticsPage({
   const changePercent =
     first.value !== 0 ? (change / Math.abs(first.value)) * 100 : null;
 
-  const goalPercent =
-    target !== null && target > 0
-      ? Math.round((latest.value / target) * 100)
-      : null;
-
-  const chartData = entries
-    .slice(0, 30)
-    .reverse()
-    .map((entry) => ({
-      label: formatShortDate(entry.recordedAt),
-      value: entry.value,
-    }));
+  const periodValue = progress.value ?? 0;
 
   return (
     <div className="mx-auto flex w-full max-w-360 flex-col gap-7">
@@ -235,7 +252,7 @@ export default async function AnalyticsPage({
         className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
       >
         <div className="rounded-lg border border-border bg-card p-4">
-          <p className="label-caps">Média</p>
+          <p className="label-caps">Média por registro</p>
 
           <p className="mt-3 font-mono text-2xl font-medium tabular-nums text-foreground">
             {formatMetricText(average, metric.valueType, metric.unit)}
@@ -287,37 +304,16 @@ export default async function AnalyticsPage({
         </div>
 
         <div className="rounded-lg border border-border bg-card p-4">
-          <p className="label-caps">Meta</p>
+          <p className="label-caps">{goalPeriodLabels[period]}</p>
 
-          {goalPercent !== null && target !== null ? (
-            <>
-              <p className="mt-3 font-mono text-2xl font-medium tabular-nums text-foreground">
-                {goalPercent}%
-              </p>
-
-              <div className="mt-2 h-1 w-full bg-secondary">
-                <div
-                  className={cn("h-full", dotClass)}
-                  style={{ width: `${Math.min(100, goalPercent)}%` }}
-                />
-              </div>
-
-              <p className="mt-1.5 text-xs text-muted-foreground">
-                meta de{" "}
-                {formatMetricText(target, metric.valueType, metric.unit)}
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="mt-3 font-mono text-2xl font-medium text-muted-foreground">
-                —
-              </p>
-
-              <p className="mt-1 text-xs text-muted-foreground">
-                Nenhuma meta definida
-              </p>
-            </>
-          )}
+          <div className="mt-3">
+            <GoalProgress
+              progress={progress}
+              valueType={metric.valueType}
+              unit={metric.unit}
+              accentClass={dotClass}
+            />
+          </div>
         </div>
       </section>
 
@@ -335,9 +331,9 @@ export default async function AnalyticsPage({
             </h2>
 
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {chartData.length === count
-                ? "Todos os registros"
-                : `Últimos ${chartData.length} de ${count} registros`}
+              {series.title}
+              <span className="mx-1.5 text-border">/</span>
+              {count} {count === 1 ? "registro" : "registros"}
             </p>
           </div>
 
@@ -347,24 +343,24 @@ export default async function AnalyticsPage({
                 {formatMetricText(target, metric.valueType, metric.unit)}
               </p>
 
-              <p className="label-caps">meta</p>
+              <p className="label-caps">{goalPeriodLabels[period]}</p>
             </div>
           ) : null}
         </div>
 
-        {chartData.length >= 2 ? (
+        {series.points.length >= 2 ? (
           <div className="px-4 pb-3 pt-5">
             <EntriesChart
-              data={chartData}
-              goal={target}
+              data={series.points}
+              goal={series.goal}
               color={color}
-              ariaLabel={`Evolução de ${metric.name}`}
+              ariaLabel={`${series.title} de ${metric.name}`}
               className="h-48 w-full sm:h-56 lg:h-64"
             />
           </div>
         ) : (
           <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-            Adicione ao menos dois registros para ver a evolução.
+            Ainda não há pontos suficientes para o gráfico.
           </p>
         )}
       </section>
@@ -414,7 +410,15 @@ export default async function AnalyticsPage({
           </h2>
 
           <div className="mt-4 space-y-3 text-sm text-muted-foreground">
-            {count < 2 ? (
+            {metric.aggregation === "SUM" ? (
+              <p>
+                Ao todo foram acumulados{" "}
+                <span className="font-mono text-foreground">
+                  {formatMetricText(total, metric.valueType, metric.unit)}
+                </span>{" "}
+                em {count} {count === 1 ? "registro" : "registros"}.
+              </p>
+            ) : count < 2 ? (
               <p>
                 Com apenas um registro ainda não é possível comparar a
                 evolução.
@@ -448,7 +452,7 @@ export default async function AnalyticsPage({
             )}
 
             <p>
-              O maior valor foi{" "}
+              O maior valor registrado foi{" "}
               <span className="font-mono text-foreground">
                 {formatMetricText(
                   highest.value,
@@ -459,11 +463,20 @@ export default async function AnalyticsPage({
               em {dateFormatter.format(highest.recordedAt)}.
             </p>
 
-            {goalPercent !== null && target !== null ? (
+            {progress.target !== null ? (
               <p>
-                O último valor corresponde a{" "}
+                Considerando {periodScopeLabel(period, metric.aggregation)},
+                o valor é{" "}
                 <span className="font-mono text-foreground">
-                  {goalPercent}%
+                  {formatMetricText(
+                    periodValue,
+                    metric.valueType,
+                    metric.unit
+                  )}
+                </span>
+                , o que corresponde a{" "}
+                <span className="font-mono text-foreground">
+                  {progress.percent}%
                 </span>{" "}
                 da meta.
               </p>
