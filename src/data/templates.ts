@@ -4,7 +4,9 @@ export interface TemplateMetric {
   name: string;
   unit?: string;
   valueType: "NUMBER" | "CURRENCY" | "PERCENTAGE" | "DURATION";
+  aggregation: "LATEST" | "SUM";
   goal?: number;
+  goalPeriod?: "TOTAL" | "DAILY" | "WEEKLY" | "MONTHLY";
 }
 
 export interface DashboardTemplate {
@@ -24,10 +26,33 @@ export const dashboardTemplates: DashboardTemplate[] = [
     category: "Fitness",
     categorySlug: "fitness",
     metrics: [
-      { name: "Passos", valueType: "NUMBER", goal: 10000 },
-      { name: "Calorias", unit: "kcal", valueType: "NUMBER" },
-      { name: "Peso", unit: "kg", valueType: "NUMBER" },
-      { name: "Treinos concluídos", unit: "treinos", valueType: "NUMBER" },
+      {
+        name: "Passos",
+        valueType: "NUMBER",
+        aggregation: "SUM",
+        goal: 10000,
+        goalPeriod: "DAILY",
+      },
+      {
+        name: "Calorias",
+        unit: "kcal",
+        valueType: "NUMBER",
+        aggregation: "LATEST",
+      },
+      {
+        name: "Peso",
+        unit: "kg",
+        valueType: "NUMBER",
+        aggregation: "LATEST",
+      },
+      {
+        name: "Treinos concluídos",
+        unit: "treinos",
+        valueType: "NUMBER",
+        aggregation: "SUM",
+        goal: 4,
+        goalPeriod: "WEEKLY",
+      },
     ],
   },
   {
@@ -37,10 +62,30 @@ export const dashboardTemplates: DashboardTemplate[] = [
     category: "Finanças",
     categorySlug: "financas",
     metrics: [
-      { name: "Receitas", valueType: "CURRENCY" },
-      { name: "Despesas", valueType: "CURRENCY" },
-      { name: "Saldo", valueType: "CURRENCY" },
-      { name: "Taxa de poupança", valueType: "PERCENTAGE" },
+      {
+        name: "Receitas",
+        valueType: "CURRENCY",
+        aggregation: "SUM",
+        goal: 5000,
+        goalPeriod: "MONTHLY",
+      },
+      {
+        name: "Despesas",
+        valueType: "CURRENCY",
+        aggregation: "SUM",
+      },
+      {
+        name: "Saldo",
+        valueType: "CURRENCY",
+        aggregation: "LATEST",
+      },
+      {
+        name: "Taxa de poupança",
+        valueType: "PERCENTAGE",
+        aggregation: "LATEST",
+        goal: 20,
+        goalPeriod: "TOTAL",
+      },
     ],
   },
   {
@@ -50,9 +95,29 @@ export const dashboardTemplates: DashboardTemplate[] = [
     category: "Produtividade",
     categorySlug: "produtividade",
     metrics: [
-      { name: "Tarefas concluídas", unit: "tarefas", valueType: "NUMBER" },
-      { name: "Foco profundo", unit: "hrs", valueType: "DURATION" },
-      { name: "Hábitos cumpridos", valueType: "PERCENTAGE" },
+      {
+        name: "Tarefas concluídas",
+        unit: "tarefas",
+        valueType: "NUMBER",
+        aggregation: "SUM",
+        goal: 20,
+        goalPeriod: "WEEKLY",
+      },
+      {
+        name: "Foco profundo",
+        unit: "hrs",
+        valueType: "DURATION",
+        aggregation: "SUM",
+        goal: 10,
+        goalPeriod: "WEEKLY",
+      },
+      {
+        name: "Hábitos cumpridos",
+        valueType: "PERCENTAGE",
+        aggregation: "LATEST",
+        goal: 80,
+        goalPeriod: "TOTAL",
+      },
     ],
   },
   {
@@ -62,9 +127,28 @@ export const dashboardTemplates: DashboardTemplate[] = [
     category: "Estudos",
     categorySlug: "estudos",
     metrics: [
-      { name: "Horas estudadas", unit: "hrs", valueType: "DURATION", goal: 2 },
-      { name: "Exercícios resolvidos", unit: "exercícios", valueType: "NUMBER" },
-      { name: "Páginas lidas", unit: "páginas", valueType: "NUMBER" },
+      {
+        name: "Horas estudadas",
+        unit: "hrs",
+        valueType: "DURATION",
+        aggregation: "SUM",
+        goal: 10,
+        goalPeriod: "WEEKLY",
+      },
+      {
+        name: "Exercícios resolvidos",
+        unit: "exercícios",
+        valueType: "NUMBER",
+        aggregation: "SUM",
+        goal: 50,
+        goalPeriod: "WEEKLY",
+      },
+      {
+        name: "Páginas lidas",
+        unit: "páginas",
+        valueType: "NUMBER",
+        aggregation: "SUM",
+      },
     ],
   },
 ];

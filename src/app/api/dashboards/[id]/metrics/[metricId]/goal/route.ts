@@ -1,4 +1,3 @@
-
 import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -7,6 +6,7 @@ import {
   deleteMetricGoal,
   getMetricGoal,
   upsertMetricGoal,
+  type UpsertGoalInput,
 } from "@/services/goal.service";
 
 type Params = {
@@ -15,6 +15,8 @@ type Params = {
     metricId: string;
   }>;
 };
+
+const periods = ["TOTAL", "DAILY", "WEEKLY", "MONTHLY"];
 
 export async function GET(
   _request: NextRequest,
@@ -89,10 +91,13 @@ export async function PUT(
     }
 
     const input = body as Record<string, unknown>;
+    const allowedFields = ["targetValue", "period"];
 
     if (
-      Object.keys(input).length !== 1 ||
-      !("targetValue" in input)
+      !("targetValue" in input) ||
+      Object.keys(input).some(
+        (key) => !allowedFields.includes(key),
+      )
     ) {
       return NextResponse.json(
         { error: "Invalid fields." },
@@ -102,10 +107,21 @@ export async function PUT(
 
     if (
       typeof input.targetValue !== "number" ||
-      !Number.isFinite(input.targetValue)
+      !Number.isFinite(input.targetValue) ||
+      input.targetValue <= 0
     ) {
       return NextResponse.json(
-        { error: "targetValue must be a finite number." },
+        { error: "targetValue must be a positive number." },
+        { status: 400 },
+      );
+    }
+
+    if (
+      input.period !== undefined &&
+      !periods.includes(input.period as string)
+    ) {
+      return NextResponse.json(
+        { error: "Invalid goal period." },
         { status: 400 },
       );
     }
@@ -113,7 +129,10 @@ export async function PUT(
     const goal = await upsertMetricGoal(
       id,
       metricId,
-      { targetValue: input.targetValue },
+      {
+        targetValue: input.targetValue,
+        period: input.period as UpsertGoalInput["period"],
+      },
       session.user.id,
     );
 

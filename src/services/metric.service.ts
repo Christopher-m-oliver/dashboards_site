@@ -1,16 +1,17 @@
-
 import { prisma } from "@/lib/prisma";
 
 export type CreateMetricInput = {
   name: string;
   unit?: string | null;
   valueType?: "NUMBER" | "CURRENCY" | "PERCENTAGE" | "DURATION";
+  aggregation?: "LATEST" | "SUM";
 };
 
 export type UpdateMetricInput = {
   name?: string;
   unit?: string | null;
   valueType?: "NUMBER" | "CURRENCY" | "PERCENTAGE" | "DURATION";
+  aggregation?: "LATEST" | "SUM";
 };
 
 async function getOwnedDashboard(
@@ -84,6 +85,7 @@ export async function createMetric(
       name: input.name.trim(),
       unit: input.unit?.trim() || null,
       valueType: input.valueType ?? "NUMBER",
+      aggregation: input.aggregation ?? "LATEST",
       dashboardId,
     },
     include: {
@@ -124,6 +126,9 @@ export async function updateMetric(
       }),
       ...(input.valueType !== undefined && {
         valueType: input.valueType,
+      }),
+      ...(input.aggregation !== undefined && {
+        aggregation: input.aggregation,
       }),
     },
     include: {

@@ -1,8 +1,8 @@
-
 import { prisma } from "@/lib/prisma";
 
 export type UpsertGoalInput = {
   targetValue: number;
+  period?: "TOTAL" | "DAILY" | "WEEKLY" | "MONTHLY";
 };
 
 async function getOwnedMetric(
@@ -49,9 +49,11 @@ export async function upsertMetricGoal(
     create: {
       metricId,
       targetValue: input.targetValue,
+      period: input.period ?? "TOTAL",
     },
     update: {
       targetValue: input.targetValue,
+      ...(input.period !== undefined && { period: input.period }),
     },
   });
 }

@@ -1,4 +1,3 @@
-
 import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -19,6 +18,8 @@ const valueTypes = [
   "PERCENTAGE",
   "DURATION",
 ];
+
+const aggregations = ["LATEST", "SUM"];
 
 export async function GET(
   _request: NextRequest,
@@ -88,7 +89,7 @@ export async function POST(
     }
 
     const input = body as Record<string, unknown>;
-    const allowedFields = ["name", "unit", "valueType"];
+    const allowedFields = ["name", "unit", "valueType", "aggregation"];
 
     if (
       Object.keys(input).length === 0 ||
@@ -133,12 +134,23 @@ export async function POST(
       );
     }
 
+    if (
+      input.aggregation !== undefined &&
+      !aggregations.includes(input.aggregation as string)
+    ) {
+      return NextResponse.json(
+        { error: "Invalid metric aggregation." },
+        { status: 400 },
+      );
+    }
+
     const metric = await createMetric(
       id,
       {
         name: input.name,
         unit: input.unit as string | null | undefined,
         valueType: input.valueType as CreateMetricInput["valueType"],
+        aggregation: input.aggregation as CreateMetricInput["aggregation"],
       },
       session.user.id,
     );

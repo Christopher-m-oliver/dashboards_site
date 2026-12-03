@@ -29,9 +29,15 @@ export async function createDashboardFromTemplate(
           name: metric.name,
           unit: metric.unit ?? null,
           valueType: metric.valueType,
+          aggregation: metric.aggregation,
           createdAt: new Date(baseTime + index),
           ...(metric.goal !== undefined && {
-            goal: { create: { targetValue: metric.goal } },
+            goal: {
+              create: {
+                targetValue: metric.goal,
+                period: metric.goalPeriod ?? "TOTAL",
+              },
+            },
           }),
         })),
       },
