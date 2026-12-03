@@ -11,7 +11,7 @@ import {
 import { auth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { categoryStyles } from "@/lib/category-styles";
-import { getDashboardById } from "@/services/dashboard.service";
+import { getDashboardData } from "@/services/dashboard-data.service";
 import type { CategoryKey } from "@/lib/category-key";
 
 export default async function DashboardDataPage({
@@ -36,22 +36,20 @@ export default async function DashboardDataPage({
     redirect("/login");
   }
 
-  const dashboard = await getDashboardById(id, session.user.id);
+  const data = await getDashboardData(id, session.user.id);
 
-  if (!dashboard) {
+  if (!data) {
     notFound();
   }
+
+  const { dashboard, entries: rawEntries } = data;
 
   const slug = dashboard.category?.slug as CategoryKey | undefined;
   const dotClass = slug
     ? (categoryStyles[slug]?.dot ?? "bg-muted-foreground")
     : "bg-muted-foreground";
 
-  const orderedMetrics = [...dashboard.metrics].sort(
-    (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
-  );
-
-  const metrics: PanelMetric[] = orderedMetrics.map((metric) => ({
+  const metrics: PanelMetric[] = dashboard.metrics.map((metric) => ({
     id: metric.id,
     name: metric.name,
     unit: metric.unit,
@@ -61,22 +59,13 @@ export default async function DashboardDataPage({
     goalPeriod: metric.goal ? metric.goal.period : null,
   }));
 
-  const entries: PanelEntry[] = dashboard.metrics
-    .flatMap((metric) =>
-      metric.entries.map((entry) => ({
-        id: entry.id,
-        metricId: metric.id,
-        value: Number(entry.value),
-        recordedAt: entry.recordedAt.toISOString(),
-        source: entry.source,
-      }))
-    )
-    .sort(
-      (a, b) =>
-        new Date(b.recordedAt).getTime() -
-        new Date(a.recordedAt).getTime()
-    )
-    .slice(0, 100);
+  const entries: PanelEntry[] = rawEntries.map((entry) => ({
+    id: entry.id,
+    metricId: entry.metricId,
+    value: Number(entry.value),
+    recordedAt: entry.recordedAt.toISOString(),
+    source: entry.source,
+  }));
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-7">
