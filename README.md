@@ -1,80 +1,70 @@
 # Dashboards
 
-Aplicação web desenvolvida para o Projeto Integrador, com o objetivo de permitir a criação e visualização de dashboards personalizáveis para acompanhamento de métricas pessoais em diferentes categorias, como Fitness, Finanças, Produtividade e Estudos.
+Aplicação web desenvolvida como Projeto Integrador para criação de dashboards pessoais e acompanhamento de métricas em áreas como Fitness, Finanças, Produtividade e Estudos.
+
+A aplicação permite organizar métricas, registrar valores ao longo do tempo, definir metas e acompanhar o progresso por meio de indicadores e gráficos.
+
+## Funcionalidades
+
+- Dashboards pessoais organizados por categoria.
+- Métricas numéricas, monetárias, percentuais e de duração.
+- Registros históricos com inclusão, edição e exclusão.
+- Metas totais, diárias, semanais e mensais.
+- Gráficos e análises do progresso das métricas.
+- Modelos para criação de dashboards.
+- Cadastro, login e configurações de conta.
+- Administração de categorias por usuários administradores.
 
 ## Tecnologias
 
-- **Frontend:** Next.js 16, React 19, TypeScript
-- **Estilização:** Tailwind CSS 4
-- **Componentes:** shadcn/ui, Base UI
-- **Ícones:** Lucide React
-- **Backend e banco de dados:** Prisma ORM 7, PostgreSQL 17
-- **Ambiente do banco:** Docker Compose
+| Camada | Tecnologias |
+|---|---|
+| Aplicação | Next.js 16, React 19, TypeScript |
+| Interface | Tailwind CSS 4, Base UI, Lucide React |
+| Autenticação | Better Auth |
+| Persistência | PostgreSQL 17, Prisma ORM 7 |
+| Ambiente local | Docker Compose ou Podman Compose |
 
-## Estado atual
+## Arquitetura
 
-O projeto possui uma interface navegável e responsiva, acompanhada da infraestrutura inicial para o desenvolvimento do backend.
+O código separa páginas e componentes, rotas de API, serviços de negócio e acesso ao banco. Páginas de servidor podem consultar os serviços diretamente; operações iniciadas no navegador utilizam as rotas de API.
 
-Atualmente, o banco PostgreSQL está configurado por meio do Docker Compose, e o Prisma está integrado ao projeto, com schema relacional e migration inicial criados.
+A estrutura principal está organizada em:
 
-A interface ainda utiliza dados simulados. A integração das telas com o banco de dados e a implementação da autenticação e das operações persistentes estão previstas para as próximas etapas.
+- `src/app`: páginas, layouts e rotas de API.
+- `src/components`: componentes da interface.
+- `src/lib`: autenticação, utilitários e regras independentes.
+- `src/services`: operações de negócio e persistência.
+- `src/data`: definições dos modelos de dashboard.
+- `prisma`: schema, migrations e seed.
+- `scripts`: verificações auxiliares.
+- `docs`: documentação técnica complementar.
 
-## Funcionalidades da interface
+## Segurança e controle de acesso
 
-- Landing page pública
-- Fluxos simulados de login e cadastro
-- Layout principal com sidebar responsiva
-- Página de visão geral
-- Indicadores de métricas
-- Gráficos com dados simulados
-- Acompanhamento de metas
-- Registros recentes
-- Listagem e visualização detalhada de dashboards
-- Edição simulada de dashboards
-- Gerenciamento local de registros
-- Página de análises e tendências
-- Modelos de dashboards
-- Página de configurações
-- Navegação responsiva
+A aplicação diferencia visitante, usuário e administrador. As permissões são verificadas no servidor: a sessão identifica o usuário, o perfil controla o acesso às funções administrativas e os serviços restringem os dados ao proprietário do recurso.
 
-## Estrutura do banco de dados
+As operações de persistência utilizam Prisma Client, que parametriza os valores das consultas construídas pela API do ORM. Na interface React, valores apresentados como texto são escapados durante a renderização. Essas medidas reduzem riscos comuns de SQL injection e XSS, mas não substituem validação de entrada nem o cuidado de não inserir HTML não confiável diretamente na página.
 
-O schema inicial utiliza os seguintes modelos:
+Administradores podem gerenciar categorias, mas não recebem acesso aos dashboards privados de outros usuários.
 
-- **User:** usuários da aplicação e seus níveis de acesso.
-- **Category:** categorias utilizadas para organizar dashboards.
-- **Dashboard:** dashboards pertencentes aos usuários.
-- **Metric:** métricas cadastradas em cada dashboard.
-- **MetricEntry:** registros históricos dos valores das métricas.
-- **Goal:** metas associadas às métricas.
-
-As relações entre os modelos são definidas no Prisma Schema, localizado em `prisma/schema.prisma`.
-
-As migrations são armazenadas em `prisma/migrations/` e permitem reproduzir a estrutura do banco de dados em outros ambientes.
-
-## Execução local
+## Executando localmente
 
 ### Requisitos
 
-- Node.js compatível com Next.js 16 e Prisma 7
-- npm
-- Docker
-- Docker Compose
+- Node.js compatível com Next.js 16.
+- npm.
+- Docker Compose ou Podman Compose.
 
-### 1. Clonar o repositório
+### 1. Clonar o repositório e instalar dependências
 
 ```bash
 git clone https://github.com/Christopher-m-oliver/dashboards_site.git
 cd dashboards_site
-```
-
-### 2. Instalar as dependências
-
-```bash
 npm install
 ```
 
-### 3. Configurar as variáveis de ambiente
+### 2. Configurar o ambiente
 
 Crie o arquivo `.env` a partir do modelo:
 
@@ -82,62 +72,68 @@ Crie o arquivo `.env` a partir do modelo:
 cp .env.example .env
 ```
 
-Configure a variável `DATABASE_URL` no arquivo `.env`:
+Configure `DATABASE_URL` para o PostgreSQL local. Com a configuração padrão do `docker-compose.yml`:
 
 ```env
 DATABASE_URL="postgresql://postgres:postgres@localhost:5432/dashboards"
 ```
 
-O arquivo `.env` contém configurações locais e não deve ser enviado ao repositório.
+Não versione o arquivo `.env` nem credenciais reais.
 
-### 4. Iniciar o PostgreSQL
+### 3. Iniciar o banco e preparar o schema
 
 ```bash
 docker compose up -d
-```
-
-O comando inicia o contêiner PostgreSQL em segundo plano.
-
-### 5. Aplicar as migrations
-
-```bash
-npx prisma migrate dev
-```
-
-Esse comando aplica as migrations pendentes e mantém o banco sincronizado com o schema do Prisma.
-
-Para gerar o Prisma Client manualmente:
-
-```bash
+npx prisma migrate deploy
 npx prisma generate
 ```
 
-### 6. Iniciar a aplicação
+Com Podman, use `podman compose up -d`.
+
+### 4. Criar os dados iniciais
+
+```bash
+npx tsx prisma/seed.ts
+```
+
+O seed cria as categorias iniciais e uma conta administrativa de desenvolvimento:
+
+- E-mail: `dev@dashboards.local`
+- Senha: `development-only-password`
+
+Essas credenciais são exclusivas para desenvolvimento local. Não as utilize em um ambiente publicado.
+
+### 5. Iniciar a aplicação
 
 ```bash
 npm run dev
 ```
 
-Acesse [http://localhost:3000](http://localhost:3000).
+Acesse `http://localhost:3000`.
 
-## Comandos úteis
+## Verificações
 
-| Comando | Descrição |
-|---|---|
-| `npm run dev` | Inicia o servidor de desenvolvimento. |
-| `npm run build` | Gera a versão de produção. |
-| `npm run lint` | Executa a análise estática do código. |
-| `docker compose ps` | Verifica o estado dos contêineres. |
-| `docker compose logs -f postgres` | Acompanha os logs do PostgreSQL. |
-| `docker compose down` | Para os contêineres sem remover os dados persistidos. |
-| `npx prisma migrate status` | Verifica o estado das migrations. |
-| `npx prisma migrate dev --name nome` | Cria e aplica uma nova migration. |
+```bash
+npm run lint
+npm run build
+npx tsx scripts/check-goal-progress.ts
+npx prisma migrate status
+```
 
-**Atenção:** `docker compose down -v` também remove o volume do banco de dados e apaga os dados locais persistidos.
+Com a aplicação em execução, a verificação de acesso público pode ser executada com:
 
-## Observações
+```bash
+bash scripts/check-visitor.sh
+```
 
-- Os dados apresentados nas telas ainda são simulados.
-- As alterações feitas na interface não são persistidas no PostgreSQL.
-- A autenticação real e a integração completa com o banco de dados ainda estão em desenvolvimento.
-- O arquivo `.env` não deve ser versionado. Utilize `.env.example` como modelo de configuração.
+## Documentação complementar
+
+- [Arquitetura](docs/arquitetura.md)
+- [Regras de negócio](docs/regras-de-negocio.md)
+- [API](docs/api.md)
+- [Segurança](docs/seguranca.md)
+- [Testes](docs/testes.md)
+
+---
+
+Desenvolvido como Projeto Integrador.
