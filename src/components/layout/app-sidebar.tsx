@@ -191,14 +191,21 @@ export function AppSidebar({ isAdmin }: { isAdmin: boolean }) {
                 align="start"
                 className="w-56"
               >
-                <DropdownMenuItem>
+                <DropdownMenuItem
+                  render={
+                    <Link
+                      href="/settings#conta"
+                      onClick={closeMobileSidebar}
+                    />
+                  }
+                >
                   <User className="size-4" />
-                  Account
+                  Minha conta
                 </DropdownMenuItem>
 
                 <DropdownMenuItem onClick={handleSignOut}>
                   <LogOut className="size-4" />
-                  Sign out
+                  Sair
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
