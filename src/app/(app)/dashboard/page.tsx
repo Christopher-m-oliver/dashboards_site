@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -8,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { auth } from "@/lib/auth";
 import { categoryStyles } from "@/lib/category-styles";
 import { formatRelativeTime } from "@/lib/format";
+import { findLatestEntry } from "@/lib/latest-entry";
 import { formatMetricText } from "@/lib/metric-format";
 import { getUserDashboards } from "@/services/dashboard.service";
 
@@ -168,11 +168,7 @@ export default async function Home() {
                   ]
                 : undefined;
 
-              const latestMetric = dashboard.metrics.find(
-                (metric) => metric.entries.length > 0
-              );
-
-              const latestEntry = latestMetric?.entries[0];
+              const latest = findLatestEntry(dashboard.metrics);
 
               return (
                 <Link
@@ -203,19 +199,19 @@ export default async function Home() {
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
                     <div className="sm:text-right">
                       <p className="font-mono text-sm font-medium tabular-nums text-foreground">
-                        {latestMetric && latestEntry
+                        {latest
                           ? formatMetricText(
-                              Number(latestEntry.value),
-                              latestMetric.valueType,
-                              latestMetric.unit
+                              Number(latest.entry.value),
+                              latest.metric.valueType,
+                              latest.metric.unit
                             )
                           : "Sem registros"}
                       </p>
 
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        {latestEntry
-                          ? `${latestMetric.name} · ${formatRelativeTime(
-                              latestEntry.recordedAt.toISOString()
+                        {latest
+                          ? `${latest.metric.name} · ${formatRelativeTime(
+                              latest.entry.recordedAt.toISOString()
                             )}`
                           : "Nenhuma atividade"}
                       </p>

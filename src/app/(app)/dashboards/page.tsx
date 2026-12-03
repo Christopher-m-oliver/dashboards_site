@@ -8,6 +8,7 @@ import { auth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { categoryStyles } from "@/lib/category-styles";
 import { formatRelativeTime } from "@/lib/format";
+import { findLatestEntry } from "@/lib/latest-entry";
 import { formatMetricText } from "@/lib/metric-format";
 import { getUserDashboards } from "@/services/dashboard.service";
 import type { CategoryKey } from "@/lib/category-key";
@@ -17,20 +18,16 @@ type DashboardRow = Awaited<
 >[number];
 
 function getStat(dashboard: DashboardRow) {
-  const metric = dashboard.metrics.find(
-    (item) => item.entries.length > 0
-  );
+  const latest = findLatestEntry(dashboard.metrics);
 
-  if (!metric) {
+  if (!latest) {
     return null;
   }
 
-  const value = Number(metric.entries[0].value);
-
   return formatMetricText(
-    value,
-    metric.valueType,
-    metric.unit
+    Number(latest.entry.value),
+    latest.metric.valueType,
+    latest.metric.unit
   );
 }
 
