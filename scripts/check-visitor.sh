@@ -8,12 +8,17 @@ check() {
   local result
 
   if [ -n "$body" ]; then
-    result=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -X "$method" -H 'Content-Type: application/json' -d "$body" "$BASE$path")
+    result=$(curl -s --connect-timeout 3 -o /dev/null -w '%{http_code} %{redirect_url}' -X "$method" -H 'Content-Type: application/json' -d "$body" "$BASE$path")
   else
-    result=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -X "$method" "$BASE$path")
+    result=$(curl -s --connect-timeout 3 -o /dev/null -w '%{http_code} %{redirect_url}' -X "$method" "$BASE$path")
   fi
 
   local code="${result%% *}"
+
+  if [ "$code" = "000" ]; then
+    echo "ERRO: servidor não respondeu em $BASE"
+    exit 1
+  fi
 
   if [ "$code" = "$expected" ]; then
     echo "PASS $method $path -> $result"
@@ -25,7 +30,7 @@ check() {
 
 check_login_redirect() {
   local location
-  location=$(curl -s -o /dev/null -w '%{redirect_url}' "$BASE$1")
+  location=$(curl -s --connect-timeout 3 -o /dev/null -w '%{redirect_url}' "$BASE$1")
 
   case "$location" in
     */login*) echo "PASS redireciona $1 para /login" ;;
